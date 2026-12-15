@@ -1,0 +1,41 @@
+:root,
+#xflow-app-root {
+    --bg-base: #0D0D12;
+    --bg-surface: #151519;
+    --bg-surface-hover: #1C1C22;
+    --bg-glass: rgba(18, 18, 22, 0.7);
+    --accent-primary: oklch(60% 0.18 330);
+    --accent-subtle: oklch(60% 0.18 330 / 0.10);
+    --accent-cyan: oklch(72% 0.10 220);
+    --accent-cyan-subtle: oklch(72% 0.10 220 / 0.10);
+    --theme-accent: var(--accent-primary);
+    --theme-accent-subtle: var(--accent-subtle);
+    --text-100: #EBEBF0;
+    --text-200: #C8C8D0;
+    --text-300: #77778A;
+    --text-400: #60607A;
+    --font-display: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-body: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+    --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-micro: cubic-bezier(0.25, 0.1, 0.25, 1);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --blur-heavy: blur(20px) saturate(110%);
+
+    /* TikTok Player Tokens */
+    --glass-bg: rgba(20, 20, 25, 0.45);
+    --glass-bg-hover: rgba(40, 40, 45, 0.55);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --glass-blur: blur(16px);
+    --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.25);
+    --primary-red: #ff2c55;
+
+    /* Unified Z-Index Scale */
+    --z-base: 10;
+    --z-controls: 20;
+    --z-sidebar: 30;
+    --z-popover: 40;
+    --z-modal: 50;
+    --z-toast: 60;
+}

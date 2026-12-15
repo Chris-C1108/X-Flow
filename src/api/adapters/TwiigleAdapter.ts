@@ -1,7 +1,7 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
-import { parseTwitterHandleFromUrl, normalizeVideoUrl } from './Helper';
+import { parseTwitterHandleFromUrl, normalizeVideoUrl, getCanonicalVideoId } from './Helper';
 
 export class TwiigleAdapter implements SiteAdapter {
     id = 'twiigle';
@@ -50,7 +50,7 @@ export class TwiigleAdapter implements SiteAdapter {
         const runtime = getRuntimeAdapter();
         const origin = window.location.origin;
 
-        const key = params.range || params.category || 'index';
+        const key = params.category || params.range || 'index';
         const mapped = TwiigleAdapter.RANGE_MAP[key] ?? key;
         const path = mapped.endsWith('.html') ? mapped : `/${mapped}.html`;
 
@@ -69,7 +69,7 @@ export class TwiigleAdapter implements SiteAdapter {
 
             cards.forEach((card, i) => {
                 const img = card.querySelector('.item_image img');
-                const thumb = img?.getAttribute('src') || '';
+                const thumb = normalizeVideoUrl(img?.getAttribute('src') || '');
                 if (!thumb) return;
 
                 const videoLink = card.querySelector('.item_image a');
@@ -80,20 +80,23 @@ export class TwiigleAdapter implements SiteAdapter {
                 if (videoHref.includes('#contents=')) {
                     videoUrl = videoHref.split('#contents=')[1] || '';
                 }
+                const normVideoUrl = normalizeVideoUrl(videoUrl);
+                if (!normVideoUrl) return;
 
                 const twitterLink = card.querySelector('.tw_icon a');
                 const twitterHref = twitterLink?.getAttribute('href') || '';
                 const author = parseTwitterHandleFromUrl(twitterHref);
 
-                const idMatch = twitterHref.match(/\/status\/(\d+)/) || videoUrl.match(/\/amplify_video\/(\d+)/) || thumb.match(/\/amplify_video_thumb\/(\d+)/);
+                const idMatch = twitterHref.match(/\/status\/(\d+)/) || normVideoUrl.match(/\/amplify_video\/(\d+)/) || thumb.match(/\/amplify_video_thumb\/(\d+)/);
                 const id = idMatch ? idMatch[1] : `twiigle_${i}`;
+                const canonicalId = getCanonicalVideoId({ id, url: normVideoUrl });
 
                 const rankingEl = card.querySelector('.item_ranking');
                 const rankText = rankingEl?.textContent?.trim() || '';
                 const title = rankText ? `${rankText} - @${author} 的推特视频` : `@${author} 的推特视频`;
 
                 posts.push({
-                    id,
+                    id: canonicalId,
                     url_cd: id,
                     thumbnail: thumb,
                     title,
@@ -101,7 +104,7 @@ export class TwiigleAdapter implements SiteAdapter {
                     favorite: 0,
                     pv: 0,
                     duration: 0,
-                    url: normalizeVideoUrl(videoUrl),
+                    url: normVideoUrl,
                     isDetailsLoaded: true, // Direct play!
                     originalUrl: twitterHref || undefined
                 });

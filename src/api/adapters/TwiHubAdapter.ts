@@ -18,7 +18,7 @@ export class TwiHubAdapter implements SiteAdapter {
     };
 
     matches(hostname: string): boolean {
-        return hostname.includes('twihub.net');
+        return hostname.includes('twihub.net') || hostname.includes('twihub.link');
     }
 
     getFilterGroups(isAnime: boolean): FilterGroup[] {

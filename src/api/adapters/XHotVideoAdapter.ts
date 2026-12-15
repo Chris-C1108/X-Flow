@@ -1,7 +1,7 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
-import { parseDuration, parseViews } from './Helper';
+import { parseDuration, parseViews, normalizeVideoUrl } from './Helper';
 
 export class XHotVideoAdapter implements SiteAdapter {
     id = 'xhotvideo';
@@ -29,10 +29,10 @@ export class XHotVideoAdapter implements SiteAdapter {
                 title: '榜单 Period',
                 type: 'range',
                 options: [
+                    { id: 'all', label: '全部热门', en: 'All' },
                     { id: 'day', label: '今日热门', en: 'Daily' },
                     { id: 'week', label: '本周热门', en: 'Weekly' },
                     { id: 'month', label: '本月热门', en: 'Monthly' },
-                    { id: 'all', label: '全部热门', en: 'All-Time' },
                     { id: 'total', label: '总热门', en: 'Total' }
                 ]
             },
@@ -43,7 +43,8 @@ export class XHotVideoAdapter implements SiteAdapter {
                 options: [
                     { id: 'views', label: '播放最多' },
                     { id: 'new', label: '最新发布' },
-                    { id: 'duration', label: '时长最长' }
+                    { id: 'duration', label: '时长最长' },
+                    { id: 'old', label: '最早收录' }
                 ]
             },
             {
@@ -87,32 +88,27 @@ export class XHotVideoAdapter implements SiteAdapter {
         const sortKey = params.sort;
         const rangeKey = params.range;
 
+        const mappedSort = sortKey === 'recent' ? 'new' : sortKey;
+        const hasActiveSort = !!mappedSort && mappedSort !== 'views' && mappedSort !== 'favorite' && mappedSort !== 'pv';
+        const hasActiveDuration = !!duration && duration !== 'all' && duration !== '0,0';
+
         if (tag && tag !== 'all') {
             path = `/videos/tag/${tag}/page/${page}`;
-        } else if (duration && duration !== 'all') {
+        } else if (hasActiveSort && hasActiveDuration) {
+            path = `/videos/sort/${mappedSort}/duration/${duration}/page/${page}`;
+        } else if (hasActiveDuration) {
             path = `/videos/duration/${duration}/page/${page}`;
-        } else if (sortKey && sortKey !== 'views' && sortKey !== 'favorite' && sortKey !== 'pv') {
-            path = `/videos/sort/${sortKey}/page/${page}`;
+        } else if (hasActiveSort) {
+            path = `/videos/sort/${mappedSort}/page/${page}`;
         } else if (rangeKey && rangeKey !== 'all') {
             const mappedRange = XHotVideoAdapter.RANGE_MAP[rangeKey] ?? rangeKey;
-            if (mappedRange && mappedRange !== 'total') {
+            if (mappedRange) {
                 path = `/videos/period/${mappedRange}/page/${page}`;
             } else {
                 path = `/videos/page/${page}`;
             }
         } else {
-            // Check default maps (from carousel or standard filters)
-            if (sortKey === 'recent' || sortKey === 'new') {
-                path = `/videos/sort/new/page/${page}`;
-            } else if (rangeKey === 'daily' || rangeKey === 'day') {
-                path = `/videos/period/day/page/${page}`;
-            } else if (rangeKey === 'weekly' || rangeKey === 'week') {
-                path = `/videos/period/week/page/${page}`;
-            } else if (rangeKey === 'monthly' || rangeKey === 'month') {
-                path = `/videos/period/month/page/${page}`;
-            } else {
-                path = `/videos/page/${page}`;
-            }
+            path = `/videos/page/${page}`;
         }
 
         const res = await runtime.http.request<string>({
@@ -130,11 +126,11 @@ export class XHotVideoAdapter implements SiteAdapter {
             const posts: UnifiedVideoItem[] = [];
             cards.forEach(card => {
                 const href = card.getAttribute('href') || '';
-                const id = href.replace('/video/', '');
+                const id = href.replace(/^\/video\//, '').replace(/\/$/, '');
                 if (!id) return;
 
                 const img = card.querySelector('.thumb img');
-                const thumb = img?.getAttribute('src') || '';
+                const thumb = normalizeVideoUrl(img?.getAttribute('src') || '');
                 
                 const durationEl = card.querySelector('.thumb .duration');
                 const durationStr = durationEl?.textContent?.trim() || '';
@@ -194,21 +190,21 @@ export class XHotVideoAdapter implements SiteAdapter {
 
     parseDetailHtml(html: string): { title?: string; tweetAccount?: string; videoPath?: string } {
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        const playerSource = doc.querySelector('video#mainPlayer source');
+        const playerSource = doc.querySelector('video#mainPlayer source') || doc.querySelector('video#mainPlayer');
         const downloadAction = doc.querySelector('a.download-action');
-        const videoPath = playerSource?.getAttribute('src') || downloadAction?.getAttribute('href') || '';
+        const videoPath = normalizeVideoUrl(playerSource?.getAttribute('src') || downloadAction?.getAttribute('href') || '');
         
         const titleEl = doc.querySelector('h1') || doc.querySelector('.card-title');
         const title = titleEl?.textContent?.trim() || '';
 
         return {
             title,
-            tweetAccount: 'unknown',
+            tweetAccount: undefined,
             videoPath
         };
     }
 
     async resolveVideoUrl(videoPath: string): Promise<string> {
-        return videoPath;
+        return normalizeVideoUrl(videoPath);
     }
 }

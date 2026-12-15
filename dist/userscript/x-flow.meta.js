@@ -21,6 +21,8 @@
 // @match              *://*.truvaze.com/*
 // @match              *://twihub.net/*
 // @match              *://*.twihub.net/*
+// @match              *://twihub.link/*
+// @match              *://*.twihub.link/*
 // @match              *://twikeep.com/*
 // @match              *://*.twikeep.com/*
 // @match              *://twiidol.com/*
@@ -47,6 +49,7 @@
 // @connect            pbs.twimg.com
 // @connect            truvaze.com
 // @connect            twihub.net
+// @connect            twihub.link
 // @connect            *
 // @grant              GM_addValueChangeListener
 // @grant              GM_deleteValue

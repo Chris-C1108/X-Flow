@@ -16,14 +16,15 @@ export class NextApiAdapter implements SiteAdapter {
 
     private static readonly METRIC_MAP: Record<string, string> = {
         favorite: 'likes',
-        pv: 'views'
+        pv: 'views',
+        downloads: 'downloads'
     };
 
     matches(hostname: string): boolean {
         return hostname.includes('twikeep.com') || hostname.includes('twiidol.com');
     }
 
-    getFilterGroups(isAnime: boolean): FilterGroup[] {
+    getFilterGroups(_isAnime: boolean): FilterGroup[] {
         const isIdol = window.location.hostname.includes('twiidol.com');
         return [
             {
@@ -41,78 +42,124 @@ export class NextApiAdapter implements SiteAdapter {
                 id: 'sort',
                 title: '排序 Sort',
                 type: 'sort',
-                options: isIdol ? [
-                    { id: 'pv', label: '最多播放' },
-                    { id: 'favorite', label: '最多点赞' },
-                    { id: 'recent', label: '最新视频' }
-                ] : [
-                    { id: 'pv', label: '最多播放' },
-                    { id: 'favorite', label: '最多点赞' }
-                ]
+                options: isIdol
+                    ? [
+                        { id: 'downloads', label: '下载最多' },
+                        { id: 'recent', label: '最新视频' },
+                        { id: 'favorite', label: '最多点赞' },
+                        { id: 'pv', label: '最多播放' },
+                        { id: 'random', label: '随机发现' }
+                    ]
+                    : [
+                        { id: 'pv', label: '最多播放' },
+                        { id: 'favorite', label: '最多点赞' },
+                        { id: 'downloads', label: '下载最多' },
+                        { id: 'recent', label: '最新视频' },
+                        { id: 'random', label: '随机发现' }
+                    ]
             }
         ];
     }
 
-    async fetchList(params: FetchParams, isAnime: boolean): Promise<FetchListResult> {
+    private mapItems(rawItems: any[]): UnifiedVideoItem[] {
+        return rawItems.map((item: any) => {
+            const tweetId = String(item.tweetId || item.mediaKey || Date.now());
+            const username = item.userName || 'unknown';
+            const normUrl = normalizeVideoUrl(item.bestVideoUrl);
+            const canonicalId = getCanonicalVideoId({ id: tweetId, url: normUrl });
+            const hasCount = item.count !== undefined && item.count !== null;
+            const countVal = hasCount ? Math.round(Number(item.count || 0)) : 0;
+
+            return {
+                id: canonicalId,
+                url_cd: tweetId,
+                thumbnail: normalizeVideoUrl(item.thumbnailUrl),
+                title: item.userDisplayName ? `${item.userDisplayName} (@${username})` : `@${username} 的视频`,
+                tweet_account: username,
+                authorDisplayName: item.userDisplayName || undefined,
+                favorite: countVal,
+                pv: hasCount ? countVal * 10 : 0,
+                duration: 0,
+                url: normUrl,
+                isDetailsLoaded: !!normUrl,
+                originalUrl:
+                    username !== 'unknown'
+                        ? `https://x.com/${username}/status/${tweetId}`
+                        : `https://x.com/i/status/${tweetId}`
+            };
+        });
+    }
+
+    async fetchList(params: FetchParams, _isAnime: boolean): Promise<FetchListResult> {
         const runtime = getRuntimeAdapter();
         const origin = window.location.origin;
-        
+
         const mappedRange = NextApiAdapter.RANGE_MAP[params.range || 'daily'] ?? '24h';
         const mappedMetric = NextApiAdapter.METRIC_MAP[params.sort || 'favorite'] ?? 'likes';
         const cursor = params.cursor || '0';
 
+        const fetchJson = async (url: string) => {
+            return runtime.http.request<any>({
+                method: 'GET',
+                url,
+                headers: { Accept: 'application/json' },
+                responseType: 'json',
+                timeoutMs: 8000,
+            });
+        };
+
         let url: string;
         if (params.sort === 'recent') {
-            // Use history endpoint for chronological recent downloads
             url = `${origin}/api/history?cursor=${encodeURIComponent(cursor)}`;
+        } else if (params.sort === 'random') {
+            url = `${origin}/api/history?cursor=${encodeURIComponent(cursor)}&random=1`;
         } else {
             url = `${origin}/api/ranking?range=${mappedRange}&metric=${mappedMetric}&cursor=${encodeURIComponent(cursor)}`;
         }
 
-        const res = await runtime.http.request<any>({
-            method: 'GET',
-            url: url,
-            headers: { Accept: 'application/json' },
-            responseType: 'json',
-            timeoutMs: 8000,
-        });
+        let res = await fetchJson(url);
 
         if (res.status >= 200 && res.status < 300 && res.data?.ok) {
-            const rawItems = res.data.items || [];
-            const posts: UnifiedVideoItem[] = rawItems.map((item: any) => {
-                const tweetId = item.tweetId || item.mediaKey || String(Date.now());
-                const username = item.userName || 'unknown';
-                const normUrl = normalizeVideoUrl(item.bestVideoUrl);
-                const canonicalId = getCanonicalVideoId({ id: tweetId, url: normUrl });
-                return {
-                    id: canonicalId,
-                    url_cd: tweetId,
-                    thumbnail: item.thumbnailUrl || '',
-                    title: item.userDisplayName ? `${item.userDisplayName} (@${username})` : `@${username} 的视频`,
-                    tweet_account: username,
-                    authorDisplayName: item.userDisplayName || undefined,
-                    favorite: Math.round(item.count || 0), // Next.js score
-                    pv: Math.round(item.count || 0) * 10,  // Fake scale for display if raw pv missing
-                    duration: 0,                           // Populated on play metadata load
-                    url: normUrl,                          // Direct MP4 URL!
-                    isDetailsLoaded: !!item.bestVideoUrl,  // Instant load!
-                    originalUrl: `https://x.com/${username}/status/${tweetId}`
-                };
-            });
+            let rawItems: any[] = res.data.items || [];
+            let nextCursor = res.data.nextCursor;
 
+            // TwiIdol / sparse-period fallback on initial page when ranking yields empty
+            if (
+                rawItems.length === 0 &&
+                cursor === '0' &&
+                params.sort !== 'recent' &&
+                params.sort !== 'random'
+            ) {
+                if (mappedMetric !== 'downloads') {
+                    const dlRes = await fetchJson(
+                        `${origin}/api/ranking?range=${mappedRange}&metric=downloads&cursor=0`
+                    ).catch(() => null);
+                    if (dlRes && dlRes.status >= 200 && dlRes.status < 300 && dlRes.data?.ok && dlRes.data.items?.length > 0) {
+                        rawItems = dlRes.data.items;
+                        nextCursor = dlRes.data.nextCursor;
+                    }
+                }
+                if (rawItems.length === 0) {
+                    const histRes = await fetchJson(`${origin}/api/history?cursor=0`).catch(() => null);
+                    if (histRes && histRes.status >= 200 && histRes.status < 300 && histRes.data?.ok && histRes.data.items?.length > 0) {
+                        rawItems = histRes.data.items;
+                        nextCursor = histRes.data.nextCursor;
+                    }
+                }
+            }
+
+            const posts = this.mapItems(rawItems);
             return {
                 posts,
-                nextCursor: res.data.nextCursor || '',
-                hasMore: res.data.nextCursor !== null && res.data.nextCursor !== undefined && res.data.nextCursor !== ''
+                nextCursor: nextCursor || '',
+                hasMore: nextCursor !== null && nextCursor !== undefined && nextCursor !== ''
             };
         }
 
         throw new Error(`Next.js API Error: ${res.status}`);
     }
 
-    async fetchAuthorVideos(username: string, cursor?: string): Promise<FetchListResult> {
-        // TwiKeep/TwiIdol ranking API doesn't support querying specific user directly, 
-        // but we can query them from their history or return empty to link directly to X.com
+    async fetchAuthorVideos(_username: string, _cursor?: string): Promise<FetchListResult> {
         return { posts: [], nextCursor: '', hasMore: false };
     }
 }

@@ -1,51 +1,59 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
-import { normalizeVideoUrl } from './Helper';
+import { normalizeVideoUrl, getCanonicalVideoId } from './Helper';
+
+interface UraakaVideoEntry {
+    tweet_id?: string;
+    twitter_id?: string;
+    video_link: string | null;
+    video_link_low?: string | null;
+    video_webp?: string | null;
+    video_thumbnail: string | null;
+    video_format?: string | null;
+    duration?: number | null;
+    is_myfans_sample?: boolean;
+    source?: string;
+}
 
 interface UraakaTweet {
     tweet_id: string;
     twitter_id: string;
-    tweet: string;
-    posted_text: string;
-    tweet_time: string;
+    tweet?: string;
+    posted_text?: string;
+    tweet_time?: string;
     views: number;
     favorite: number;
     seo_title: string | null;
     is_super_promoted: boolean;
     myfans_promote?: boolean;
-    user: {
+    has_playable_video?: boolean;
+    user?: {
         twitter_id: string;
         twitter_name: string;
-        user_thumbnail: string;
+        user_thumbnail?: string;
     };
-    video: Array<{
-        video_link: string;
-        video_webp: string;
-        video_thumbnail: string;
-    }>;
-    tags: Array<{ tag_name: string }>;
+    video: UraakaVideoEntry[];
+    tags?: Array<{ tag_name: string }>;
 }
 
 /**
  * 裏垢タイムズ (uraaka-times.com) Adapter
- * 
- * Public REST API: GET /api/tweets?sort={new|popular|recommend}&page={n}&limit={n}
- * Returns JSON array of tweet objects with direct video.twimg.com MP4 links.
- * 
- * Ad filtering: promoted items have non-numeric tweet_id (e.g. "promoted_10"),
- * is_super_promoted=true, or video_link pointing to mfcdn.jp / r2.dev instead of twimg.
+ *
+ * - Latest / Popular list: GET /api/tweets?sort={new|popular|recommend}&page={n}&limit={n}&playable=1
+ * - Rankings: GET /api/tweets/ranking?period={daily|weekly|monthly|all}&playable=1
+ * - Lazy UUID detail resolution: GET /api/tweets/{id}
+ * - Author feed: GET /api/tweets?page={n}&limit=20&playable=1&user_id={username}
  */
 export class UraakaTimesAdapter implements SiteAdapter {
     id = 'uraaka-times';
     name = '裏垢タイムズ (REST API)';
 
+    private static readonly RANKING_PERIODS = new Set(['daily', 'weekly', 'monthly', 'all']);
+
     private static readonly SORT_MAP: Record<string, string> = {
-        daily: 'popular',
-        weekly: 'popular',
-        monthly: 'popular',
-        all: 'popular',
         new: 'new',
+        recent: 'new',
         popular: 'popular',
         recommend: 'recommend',
         favorite: 'popular',
@@ -59,32 +67,110 @@ export class UraakaTimesAdapter implements SiteAdapter {
     getFilterGroups(_isAnime: boolean): FilterGroup[] {
         return [
             {
-                id: 'sort',
-                title: '排序 Sort',
-                type: 'sort',
+                id: 'range',
+                title: '榜单 Period',
+                type: 'range',
                 options: [
-                    { id: 'popular', label: '人気', en: 'Popular' },
                     { id: 'new', label: '最新', en: 'Latest' },
-                    { id: 'recommend', label: 'おすすめ', en: 'Recommend' }
+                    { id: 'daily', label: '日榜', en: 'Daily' },
+                    { id: 'weekly', label: '周榜', en: 'Weekly' },
+                    { id: 'monthly', label: '月榜', en: 'Monthly' },
+                    { id: 'all', label: '殿堂榜', en: 'All Time' },
+                    { id: 'popular', label: '人気', en: 'Popular' }
                 ]
             }
         ];
+    }
+
+    private mapTweetList(rawItems: UraakaTweet[]): UnifiedVideoItem[] {
+        const posts: UnifiedVideoItem[] = [];
+
+        rawItems.forEach((item) => {
+            if (!item || !Array.isArray(item.video) || item.video.length === 0) return;
+
+            const tweetIdStr = String(item.tweet_id || '');
+            if (!tweetIdStr || tweetIdStr.startsWith('promoted_')) return;
+            if (item.is_super_promoted || item.myfans_promote) return;
+
+            const directVid = item.video.find(
+                (v) => !v.is_myfans_sample && typeof v.video_link === 'string' && v.video_link.includes('video.twimg.com')
+            );
+
+            // Keep items with either a direct video.twimg.com link OR a playable flag (UUID entries resolved lazily via /api/tweets/{id})
+            if (!directVid && item.has_playable_video !== true) return;
+
+            const firstVid = directVid || item.video[0];
+            const normVideoUrl = directVid ? normalizeVideoUrl(directVid.video_link) : '';
+            const thumb = normalizeVideoUrl(firstVid?.video_thumbnail || firstVid?.video_webp || '');
+            const handle = item.user?.twitter_id || item.twitter_id || 'unknown';
+
+            const rawText = item.seo_title || item.tweet || item.posted_text || '';
+            const title =
+                (rawText.length > 120 ? rawText.substring(0, 120) + '...' : rawText) ||
+                `@${handle}`;
+
+            const isNumericId = /^\d+$/.test(tweetIdStr);
+            const canonicalId = normVideoUrl
+                ? getCanonicalVideoId({ id: tweetIdStr, url: normVideoUrl })
+                : tweetIdStr;
+
+            posts.push({
+                id: canonicalId,
+                url_cd: tweetIdStr,
+                thumbnail: thumb,
+                title,
+                tweet_account: handle,
+                authorDisplayName: item.user?.twitter_name,
+                favorite: Number(item.favorite || 0),
+                pv: Number(item.views || 0),
+                duration: Math.round(Number(directVid?.duration || 0)),
+                url: normVideoUrl,
+                isDetailsLoaded: Boolean(normVideoUrl),
+                originalUrl: isNumericId
+                    ? `https://x.com/${handle}/status/${tweetIdStr}`
+                    : `https://uraaka-times.com/detail/${tweetIdStr}`
+            });
+        });
+
+        return posts;
     }
 
     async fetchList(params: FetchParams, _isAnime: boolean): Promise<FetchListResult> {
         const runtime = getRuntimeAdapter();
         const origin = window.location.origin;
 
-        const sortKey = params.sort || params.range || 'new';
-        const sort = UraakaTimesAdapter.SORT_MAP[sortKey] ?? 'new';
-        const page = params.cursor || '1';
-        const limit = String(params.per_page || 50);
+        const mode = params.range || params.sort || 'new';
 
-        const url = `${origin}/api/tweets?sort=${sort}&page=${page}&limit=${limit}`;
+        if (UraakaTimesAdapter.RANKING_PERIODS.has(mode)) {
+            const url = `${origin}/api/tweets/ranking?period=${encodeURIComponent(mode)}&playable=1`;
+            const res = await runtime.http.request<UraakaTweet[]>({
+                method: 'GET',
+                url,
+                headers: { Accept: 'application/json' },
+                responseType: 'json',
+                timeoutMs: 10000,
+            });
+
+            if (res.status >= 200 && res.status < 300) {
+                const rawItems: UraakaTweet[] = Array.isArray(res.data) ? res.data : [];
+                return {
+                    posts: this.mapTweetList(rawItems),
+                    nextCursor: '',
+                    hasMore: false
+                };
+            }
+
+            throw new Error(`UraakaTimes Ranking API Error: ${res.status}`);
+        }
+
+        const sort = UraakaTimesAdapter.SORT_MAP[mode] ?? 'new';
+        const pageNum = Math.max(1, parseInt(params.cursor || '1', 10) || 1);
+        const limitNum = params.per_page || 50;
+        const url = `${origin}/api/tweets?sort=${encodeURIComponent(sort)}&page=${pageNum}&limit=${limitNum}&playable=1`;
 
         const res = await runtime.http.request<UraakaTweet[]>({
             method: 'GET',
-            url: url,
+            url,
             headers: { Accept: 'application/json' },
             responseType: 'json',
             timeoutMs: 10000,
@@ -92,58 +178,106 @@ export class UraakaTimesAdapter implements SiteAdapter {
 
         if (res.status >= 200 && res.status < 300) {
             const rawItems: UraakaTweet[] = Array.isArray(res.data) ? res.data : [];
+            const posts = this.mapTweetList(rawItems);
 
-            const posts: UnifiedVideoItem[] = rawItems
-                .filter(item => {
-                    // Must have a video array with at least one entry
-                    if (!item.video || item.video.length === 0) return false;
-                    // Filter promoted/ad items: tweet_id must be purely numeric
-                    if (!/^\d+$/.test(String(item.tweet_id))) return false;
-                    // Filter promoted flags
-                    if (item.is_super_promoted || item.myfans_promote) return false;
-                    // Only keep video.twimg.com sources (skip MyFans HLS / R2 ads)
-                    const videoLink = item.video[0].video_link || '';
-                    if (!videoLink.includes('video.twimg.com')) return false;
-                    return true;
-                })
-                .map(item => {
-                    const vid = item.video[0];
-                    const title = item.seo_title
-                        || (item.tweet && item.tweet.length > 120
-                            ? item.tweet.substring(0, 120) + '...'
-                            : item.tweet)
-                        || `@${item.twitter_id}`;
-
-                    return {
-                        id: String(item.tweet_id),
-                        url_cd: String(item.tweet_id),
-                        thumbnail: vid.video_thumbnail || '',
-                        title: title,
-                        tweet_account: item.user?.twitter_id || item.twitter_id || 'unknown',
-                        authorDisplayName: item.user?.twitter_name,
-                        favorite: item.favorite || 0,
-                        pv: item.views || 0,
-                        duration: 0,
-                        url: normalizeVideoUrl(vid.video_link),
-                        isDetailsLoaded: true, // Direct MP4 link, no lazy resolution needed
-                        originalUrl: `https://x.com/${item.twitter_id}/status/${item.tweet_id}`
-                    };
-                });
-
-            const nextPage = String(parseInt(page) + 1);
             return {
                 posts,
-                nextCursor: nextPage,
-                hasMore: rawItems.length >= parseInt(limit)
+                nextCursor: String(pageNum + 1),
+                hasMore: rawItems.length >= Math.min(limitNum, 20)
             };
         }
 
         throw new Error(`UraakaTimes API Error: ${res.status}`);
     }
 
-    async fetchAuthorVideos(_username: string, _cursor?: string): Promise<FetchListResult> {
-        // Author-specific API not available on uraaka-times.com
-        // Falls back to opening X.com profile via originalUrl
+    async fetchDetailHtml(postId: string): Promise<string> {
+        if (!postId) return '';
+        const runtime = getRuntimeAdapter();
+        const origin = window.location.origin;
+
+        const res = await runtime.http.request<string>({
+            method: 'GET',
+            url: `${origin}/api/tweets/${encodeURIComponent(postId)}`,
+            headers: { Accept: 'application/json' },
+            responseType: 'text',
+            timeoutMs: 8000,
+        });
+
+        if (res.status >= 200 && res.status < 300) {
+            return res.text;
+        }
+        return '';
+    }
+
+    parseDetailHtml(html: string): {
+        title?: string;
+        tweetAccount?: string;
+        videoPath?: string;
+        originalUrl?: string;
+        duration?: number;
+    } {
+        if (!html) return {};
+
+        try {
+            const data = JSON.parse(html) as UraakaTweet;
+            const videos = Array.isArray(data?.video) ? data.video : [];
+            const vid =
+                videos.find(
+                    (v) => !v.is_myfans_sample && typeof v.video_link === 'string' && v.video_link.includes('video.twimg.com')
+                ) ||
+                videos.find((v) => typeof v.video_link === 'string' && v.video_link.includes('.mp4'));
+
+            const videoPath = normalizeVideoUrl(vid?.video_link);
+            const duration = vid?.duration ? Math.round(Number(vid.duration)) : undefined;
+            const tweetAccount = vid?.twitter_id || data.user?.twitter_id || data.twitter_id || undefined;
+            const rawTweetId = vid?.tweet_id ? String(vid.tweet_id) : '';
+            const originalUrl =
+                rawTweetId && /^\d+$/.test(rawTweetId)
+                    ? `https://x.com/${tweetAccount || 'i'}/status/${rawTweetId}`
+                    : undefined;
+
+            return {
+                tweetAccount,
+                videoPath,
+                originalUrl,
+                duration
+            };
+        } catch {
+            return {};
+        }
+    }
+
+    async resolveVideoUrl(videoPath: string): Promise<string> {
+        return normalizeVideoUrl(videoPath);
+    }
+
+    async fetchAuthorVideos(username: string, cursor?: string): Promise<FetchListResult> {
+        if (!username || username === 'unknown' || username === 'loading') {
+            return { posts: [], nextCursor: '', hasMore: false };
+        }
+
+        const runtime = getRuntimeAdapter();
+        const origin = window.location.origin;
+        const pageNum = Math.max(1, parseInt(cursor || '1', 10) || 1);
+        const url = `${origin}/api/tweets?page=${pageNum}&limit=20&playable=1&user_id=${encodeURIComponent(username)}`;
+
+        const res = await runtime.http.request<UraakaTweet[]>({
+            method: 'GET',
+            url,
+            headers: { Accept: 'application/json' },
+            responseType: 'json',
+            timeoutMs: 10000,
+        });
+
+        if (res.status >= 200 && res.status < 300) {
+            const rawItems: UraakaTweet[] = Array.isArray(res.data) ? res.data : [];
+            return {
+                posts: this.mapTweetList(rawItems),
+                nextCursor: String(pageNum + 1),
+                hasMore: rawItems.length >= 20
+            };
+        }
+
         return { posts: [], nextCursor: '', hasMore: false };
     }
 }

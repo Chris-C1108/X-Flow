@@ -105,7 +105,9 @@ export class PoolManager {
         log(`PoolManager: Fetching page for ${queryKey} with cursor ${this.nextCursor}`);
 
         try {
+            const { isAnimeOnly: _isAnime, perPage: _perPage, ...extraParams } = this.currentQuery;
             const fetchParams: FetchParams = {
+                ...extraParams,
                 range: this.currentQuery.range,
                 sort: this.currentQuery.sort,
                 category: this.currentQuery.category || '',
@@ -169,7 +171,9 @@ export class PoolManager {
             const tempApi = new ApiClient(this.runtime);
             tempApi.setChannel(query.isAnimeOnly);
 
+            const { isAnimeOnly: _isAnime, perPage: _perPage, ...extraQueryParams } = query;
             const data = await tempApi.fetchList({
+                ...extraQueryParams,
                 range: query.range,
                 sort: query.sort,
                 category: query.category || '',
@@ -196,7 +200,13 @@ export class PoolManager {
     /**
      * 解析详情 HTML 提取视频资源，作者及标题
      */
-    private parseDetailHtml(html: string): { title: string; tweetAccount: string; videoPath: string } {
+    private parseDetailHtml(html: string): {
+        title?: string;
+        tweetAccount?: string;
+        videoPath?: string;
+        originalUrl?: string;
+        duration?: number;
+    } {
         const doc = new DOMParser().parseFromString(html, 'text/html');
         
         const videoLinkEl = doc.getElementById('video-link');
@@ -219,14 +229,31 @@ export class PoolManager {
         if (!item || item.isDetailsLoaded) return item;
 
         try {
-            log(`PoolManager: Loading details for post ${item.id}`);
-            const html = await this.api.fetchDetailHtml(item.id);
+            const lookupId = item.url_cd || item.id;
+            log(`PoolManager: Loading details for post ${lookupId}`);
+            const html = await this.api.fetchDetailHtml(lookupId);
             
             const adapter = AdapterManager.getInstance().getActiveAdapter();
             const parsed = adapter.parseDetailHtml ? adapter.parseDetailHtml(html) : this.parseDetailHtml(html);
 
-            item.title = parsed.title || item.title || `@${parsed.tweetAccount}`;
-            item.tweet_account = parsed.tweetAccount || item.tweet_account || 'unknown';
+            if (parsed.tweetAccount && parsed.tweetAccount !== 'unknown' && parsed.tweetAccount !== 'loading') {
+                item.tweet_account = parsed.tweetAccount;
+            } else if (!item.tweet_account) {
+                item.tweet_account = 'unknown';
+            }
+
+            if (parsed.title) {
+                item.title = parsed.title;
+            } else if (!item.title) {
+                item.title = `@${item.tweet_account || 'unknown'}`;
+            }
+
+            if (parsed.originalUrl) {
+                item.originalUrl = parsed.originalUrl;
+            }
+            if (typeof parsed.duration === 'number' && parsed.duration > 0) {
+                item.duration = Math.round(parsed.duration);
+            }
             
             const videoPath = parsed.videoPath || '';
             if (videoPath) {
@@ -235,8 +262,10 @@ export class PoolManager {
                 if (resolved && resolved.startsWith('http://')) {
                     resolved = resolved.replace('http://', 'https://');
                 }
-                item.url = resolved;
-                item.id = getCanonicalVideoId(item);
+                if (resolved) {
+                    item.url = resolved;
+                    item.id = getCanonicalVideoId(item);
+                }
             }
             item.isDetailsLoaded = true;
             this.detailListeners.forEach(cb => cb(item));

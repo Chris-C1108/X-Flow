@@ -1,6 +1,6 @@
 import { Layout } from './Layout';
 import { log } from '../utils/Logger';
-import appCssText from '../styles/player.css?inline';
+import appCssText from '../styles/index.css?inline';
 
 /**
  * Sandbox — document.open() 模式
@@ -239,18 +239,12 @@ export class Sandbox {
         const banner = document.createElement('div');
         banner.id = 'xflow-net-banner';
         banner.innerHTML = [
-            '<div style="max-width:480px;margin:0 auto;">',
-                '<span style="font-weight:700;">⚠ 网络环境异常</span>',
+            '<div class="xflow-net-banner-inner">',
+                '<span class="xflow-net-banner-title">⚠ 网络环境异常</span>',
                 '<br>',
-                '<span style="opacity:0.85;">当前网络环境不稳定，请合法合规访问境外网站</span>',
+                '<span class="xflow-net-banner-desc">当前网络环境不稳定，请合法合规访问境外网站</span>',
             '</div>',
-            '<button id="xflow-net-banner-close" style="',
-                'position:absolute; top:50%; right:12px; transform:translateY(-50%);',
-                'background:rgba(255,255,255,0.2); border:none; color:#fff;',
-                'width:24px; height:24px; border-radius:50%; cursor:pointer;',
-                'display:flex; align-items:center; justify-content:center;',
-                'font-size:14px; line-height:1; transition: background 0.2s;',
-            '">✕</button>',
+            '<button type="button" id="xflow-net-banner-close" class="xflow-net-banner-close">✕</button>',
         ].join('');
 
         document.body.appendChild(banner);

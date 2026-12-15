@@ -12,7 +12,7 @@ const confirmDialogCss = `
 :host {
     position: fixed;
     inset: 0;
-    z-index: 2147483647;
+    z-index: 70;
     display: flex;
     align-items: center;
     justify-content: center;

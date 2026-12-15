@@ -1,6 +1,7 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
+import { normalizeVideoUrl, parseTwitterHandleFromUrl } from './Helper';
 
 export class MonsnodeAdapter implements SiteAdapter {
     id = 'monsnode';
@@ -82,7 +83,7 @@ export class MonsnodeAdapter implements SiteAdapter {
                 const id = vId;
 
                 const img = card.querySelector('img');
-                const thumb = img?.getAttribute('src') || '';
+                const thumb = normalizeVideoUrl(img?.getAttribute('src') || '');
 
                 const userLink = card.querySelector('.user a');
                 const author = userLink?.textContent?.trim()?.replace(/^@/, '') || 'unknown';
@@ -136,40 +137,97 @@ export class MonsnodeAdapter implements SiteAdapter {
         throw new Error(`Monsnode redirect file fetch error: ${res.status}`);
     }
 
-    parseDetailHtml(html: string): { title: string; tweetAccount: string; videoPath: string } {
+    parseDetailHtml(html: string): {
+        title?: string;
+        tweetAccount?: string;
+        videoPath?: string;
+        originalUrl?: string;
+    } {
+        let videoUrl = '';
+        let tweetUrl = '';
+
+        try {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const link = doc.querySelector('a[href*="cdn-cgi/content"]');
+            const href = link?.getAttribute('href') || '';
+            if (href) {
+                const origin = window.location.origin;
+                videoUrl = normalizeVideoUrl(href.startsWith('http') ? href : `${origin}${href}`);
+            }
+        } catch {
+            // Ignore DOM parse errors
+        }
+
+        const atobRe = /atob\(\s*['"]([^'"]+)['"]\s*\)/g;
+        const decodedUrls: string[] = [];
+        let match: RegExpExecArray | null;
+        while ((match = atobRe.exec(html)) !== null) {
+            try {
+                const decoded = atob(match[1]).trim();
+                if (decoded) decodedUrls.push(decoded);
+            } catch {
+                // Ignore malformed base64
+            }
+        }
+
+        if (!videoUrl) {
+            const vidCandidate =
+                decodedUrls.find((u) => u.includes('video.twimg.com') || u.includes('.mp4')) ||
+                decodedUrls.find((u) => /^https?:\/\//i.test(u) && !/(?:x|twitter)\.com\//i.test(u));
+            if (vidCandidate) {
+                videoUrl = normalizeVideoUrl(vidCandidate);
+            }
+        }
+
+        const tweetCandidate = decodedUrls.find((u) => /(?:x|twitter)\.com\//i.test(u));
+        if (tweetCandidate) {
+            tweetUrl = tweetCandidate;
+        }
+
+        const handle = parseTwitterHandleFromUrl(tweetUrl);
         return {
             title: '',
-            tweetAccount: 'unknown',
-            videoPath: html
+            tweetAccount: handle !== 'unknown' ? handle : undefined,
+            videoPath: videoUrl || html,
+            originalUrl: tweetUrl || undefined
         };
     }
 
     async resolveVideoUrl(videoPath: string): Promise<string> {
-        // Monsnode detail HTML (videoPath) now contains a hidden link under cdn-cgi/content
+        if (!videoPath) return '';
+        if (videoPath.startsWith('http://') || videoPath.startsWith('https://')) {
+            return normalizeVideoUrl(videoPath);
+        }
+
+        // Fallback if raw HTML was passed directly: parse cdn-cgi/content or atob()
         try {
             const doc = new DOMParser().parseFromString(videoPath, 'text/html');
             const link = doc.querySelector('a[href*="cdn-cgi/content"]');
             const href = link?.getAttribute('href') || '';
             if (href) {
                 const origin = window.location.origin;
-                return href.startsWith('http') ? href : `${origin}${href}`;
+                return normalizeVideoUrl(href.startsWith('http') ? href : `${origin}${href}`);
             }
         } catch (e) {
             console.error('Failed to parse Monsnode cdn-cgi link', e);
         }
 
-        // Fallback to base64 decoding from the javascript block if present
-        const base64Matches = videoPath.match(/atob\(['"]([^'"]+)['"]\)/g);
-        if (base64Matches && base64Matches.length >= 1) {
+        const atobRe = /atob\(\s*['"]([^'"]+)['"]\s*\)/g;
+        const decodedUrls: string[] = [];
+        let match: RegExpExecArray | null;
+        while ((match = atobRe.exec(videoPath)) !== null) {
             try {
-                const rawBase64 = base64Matches[0].match(/['"]([^'"]+)['"]/);
-                if (rawBase64) {
-                    return atob(rawBase64[1]);
-                }
+                const decoded = atob(match[1]).trim();
+                if (decoded) decodedUrls.push(decoded);
             } catch (e) {
                 console.error('Failed to decode Monsnode video URL base64', e);
             }
         }
-        return '';
+        const vidCandidate =
+            decodedUrls.find((u) => u.includes('video.twimg.com') || u.includes('.mp4')) ||
+            decodedUrls.find((u) => /^https?:\/\//i.test(u) && !/(?:x|twitter)\.com\//i.test(u)) ||
+            decodedUrls[0] ||
+            '';
+        return normalizeVideoUrl(vidCandidate);
     }
 }

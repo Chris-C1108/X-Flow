@@ -40,13 +40,33 @@ export function parseViews(str: string | null | undefined): number {
     return parseFloat(cleaned) || 0;
 }
 
+const RESERVED_TWITTER_PATHS = new Set([
+    'i', 'intent', 'share', 'home', 'explore', 'search', 'hashtag',
+    'settings', 'messages', 'notifications', 'compose', 'login',
+    'signup', 'tos', 'privacy', 'web', 'status'
+]);
+
 export function parseTwitterHandleFromUrl(url: string | null | undefined): string {
     if (!url) return 'unknown';
     try {
         const cleaned = url.trim();
         // Match x.com/username/status/id or twitter.com/username/status/id
-        const match = cleaned.match(/(?:x|twitter)\.com\/([^/]+)\/status\//i);
-        return match ? match[1] : 'unknown';
+        const statusMatch = cleaned.match(/(?:x|twitter)\.com\/([^/?#]+)\/status\//i);
+        if (statusMatch) {
+            const candidate = statusMatch[1].replace(/^@/, '');
+            if (candidate && !RESERVED_TWITTER_PATHS.has(candidate.toLowerCase())) {
+                return candidate;
+            }
+        }
+        // Fallback: match profile URL x.com/username or twitter.com/username
+        const profileMatch = cleaned.match(/(?:x|twitter)\.com\/@?([A-Za-z0-9_]{1,30})(?:[/?#]|$)/i);
+        if (profileMatch) {
+            const candidate = profileMatch[1];
+            if (candidate && !RESERVED_TWITTER_PATHS.has(candidate.toLowerCase())) {
+                return candidate;
+            }
+        }
+        return 'unknown';
     } catch {
         return 'unknown';
     }
@@ -70,6 +90,7 @@ export function normalizeVideoUrl(url: string | null | undefined): string {
     if (cleaned.startsWith('http://')) {
         cleaned = cleaned.replace('http://', 'https://');
     }
+    cleaned = cleaned.replace(/\?$/, '');
     return cleaned;
 }
 

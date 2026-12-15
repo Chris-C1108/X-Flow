@@ -71,7 +71,7 @@ export const Components = {
                     <div class="nav-title">${escapeHtml(getGroupTitle(primaryGroup))}</div>
                     <div class="nav-items-scroll">${itemsHtml}</div>
                 </nav>
-                <div class="sidebar-divider" style="height: 1px; background: rgba(255,255,255,0.06); margin: 12px 16px;"></div>
+                <div class="sidebar-divider"></div>
                 <nav class="nav-group" aria-label="Library">
                     <button type="button" class="nav-item ${isBookmarksActive ? 'active' : ''}" id="my-bookmarks-btn" tabindex="0">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15-5-2.18L7 18V5h10v13z"/></svg>
@@ -85,7 +85,7 @@ export const Components = {
     getSiteSwitchHTML() {
         const sites = [
             { name: 'Pektino', url: 'https://pektino.com' },
-            { name: 'TwiHub', url: 'https://twihub.net' },
+            { name: 'TwiHub', url: 'https://twihub.link' },
             { name: 'TwiKeep', url: 'https://www.twikeep.com' },
             { name: 'TwiIdol', url: 'https://www.twiidol.com' },
             { name: 'Twiigle', url: 'https://twiigle.com' },
@@ -101,6 +101,9 @@ export const Components = {
         const hostname = window.location.hostname;
         const isMatch = (s: typeof sites[0]) => {
             const domain = s.url.replace('https://', '').replace('www.', '');
+            if (s.name === 'TwiHub') {
+                return hostname.includes('twihub.link') || hostname.includes('twihub.net');
+            }
             if (s.name === 'Pektino') {
                 return hostname.includes('pektino.com') || 
                        hostname.includes('x-ero-anime.com') || 
@@ -145,7 +148,7 @@ export const Components = {
         return `
             <div class="site-switch-wrap lang-switch-wrap" id="lang-switch-wrap">
                 <button type="button" class="site-switch-btn lang-icon-btn" id="lang-switch-btn" aria-label="Switch Language" title="${escapeHtml(langName)}">
-                    <svg class="switch-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="margin: 0;"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
+                    <svg class="switch-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
                 </button>
                 <div class="site-switch-dropdown" id="lang-switch-dropdown">
                     ${listItems}
@@ -195,7 +198,7 @@ export const Components = {
         if (filters[1]) {
             const group = filters[1];
             const activeId = activeParams[group.id] || group.options[0]?.id;
-            mobileSortItems += `<div style="font-size: 11px; color: var(--text-400); padding: 8px 16px 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${escapeHtml(getGroupTitle(group))}</div>`;
+            mobileSortItems += `<div class="mobile-dd-group-title">${escapeHtml(getGroupTitle(group))}</div>`;
             mobileSortItems += group.options.map(opt => {
                 const activeClass = opt.id === activeId ? 'active' : '';
                 return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${escapeHtml(group.id)}" data-filter-value="${escapeHtml(opt.id)}">${escapeHtml(tLabel(opt.label))}</button>`;
@@ -232,7 +235,7 @@ export const Components = {
                         <button type="button" class="mobile-circle-btn" id="mobile-sort-btn" aria-label="${escapeHtml(t('filter_sort'))}" aria-expanded="false">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>
                         </button>
-                        <div class="mobile-dropdown" id="sort-dropdown" style="max-height: 70dvh; overflow-y: auto;">
+                        <div class="mobile-dropdown" id="sort-dropdown">
                             ${mobileSortItems}
                         </div>
                     </div>` : ''}

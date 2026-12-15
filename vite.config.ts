@@ -113,6 +113,8 @@ export default defineConfig(({ command }) => ({
           '*://*.truvaze.com/*',
           '*://twihub.net/*',
           '*://*.twihub.net/*',
+          '*://twihub.link/*',
+          '*://*.twihub.link/*',
           '*://twikeep.com/*',
           '*://*.twikeep.com/*',
           '*://twiidol.com/*',
@@ -141,6 +143,7 @@ export default defineConfig(({ command }) => ({
           'pbs.twimg.com',
           'truvaze.com',
           'twihub.net',
+          'twihub.link',
           '*'
         ],
         grant: [

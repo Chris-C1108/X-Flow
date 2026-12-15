@@ -11,7 +11,9 @@ export class PektinoAdapter implements SiteAdapter {
         daily: '',
         weekly: 'weekly',
         monthly: 'monthly',
-        all: 'all'
+        all: 'all',
+        trending: 'trending',
+        treasure: 'treasure'
     };
 
     matches(hostname: string): boolean {
@@ -31,7 +33,9 @@ export class PektinoAdapter implements SiteAdapter {
                     { id: 'daily', label: '24小时', en: '24 Hours' },
                     { id: 'weekly', label: '周榜', en: 'Weekly' },
                     { id: 'monthly', label: '月榜', en: 'Monthly' },
-                    { id: 'all', label: '总榜', en: 'All Time' }
+                    { id: 'all', label: '总榜', en: 'All Time' },
+                    { id: 'trending', label: '热门趋势', en: 'Trending' },
+                    { id: 'treasure', label: '宝藏视频', en: 'Hidden Gems' }
                 ]
             },
             {
@@ -113,7 +117,7 @@ export class PektinoAdapter implements SiteAdapter {
                 return {
                     id: canonicalId,
                     url_cd: urlCd,
-                    thumbnail: item.thumbnail || '',
+                    thumbnail: normalizeVideoUrl(item.thumbnail || ''),
                     title: item.anime_title || (item.tweet_account ? `@${item.tweet_account} 的视频` : '免费视频'),
                     tweet_account: item.tweet_account || 'unknown',
                     favorite: Math.round(Number(item.favorite || 0)),

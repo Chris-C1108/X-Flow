@@ -23,7 +23,7 @@ const DIST_FILE = path.join(ROOT_DIR, 'dist/userscript/x-flow.user.js');
 const META_FILE = path.join(ROOT_DIR, 'dist/userscript/x-flow.meta.js');
 const PKG_FILE = path.join(ROOT_DIR, 'package.json');
 const AGENTS_FILE = path.join(ROOT_DIR, 'AGENTS.md');
-const PLAYER_CSS_FILE = path.join(ROOT_DIR, 'src/styles/player.css');
+const STYLES_DIR = path.join(ROOT_DIR, 'src/styles');
 
 const BLOCKED_DOMAINS = [
     'telemetry.x-flow.ccwu.cc',
@@ -38,17 +38,18 @@ const BLOCKED_DOMAINS = [
 const MAX_ALLOWED_SIZE_BYTES = 1.8 * 1024 * 1024;
 const WARN_SIZE_BYTES = 500 * 1024;
 const REQUIRED_NAMESPACE = 'xflow.loadingi.local';
-const MAX_ALLOWED_IMPORTANT = 135;
-const MAX_ALLOWED_INLINE_STYLES = 41;
+const MAX_ALLOWED_IMPORTANT = 25;
+const MAX_ALLOWED_INLINE_STYLES = 6;
 const MAX_AGENTS_BYTES = 22000;
 
-function collectTsFiles(dir) {
+function collectFiles(dir, ext) {
     const results = [];
+    if (!fs.existsSync(dir)) return results;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-            results.push(...collectTsFiles(fullPath));
-        } else if (entry.name.endsWith('.ts')) {
+            results.push(...collectFiles(fullPath, ext));
+        } else if (entry.name.endsWith(ext)) {
             results.push(fullPath);
         }
     }
@@ -208,7 +209,7 @@ function runCheck() {
 
     // [5/7] CSS Governance & Shadow Host Visibility Ratchet
     console.log('\n🎨 [5/7] CSS 架构规范与 Shadow Host 可见性棘轮:');
-    const tsFiles = collectTsFiles(path.join(ROOT_DIR, 'src'));
+    const tsFiles = collectFiles(path.join(ROOT_DIR, 'src'), '.ts');
     const tailwindPath = path.join(ROOT_DIR, 'src/styles/tailwind.css');
     const tailwindImports = tsFiles.filter((f) => /tailwind/i.test(fs.readFileSync(f, 'utf8')));
     if (fs.existsSync(tailwindPath) || tailwindImports.length > 0) {
@@ -216,18 +217,23 @@ function runCheck() {
         hasErrors = true;
     }
 
-    const cssContent = fs.readFileSync(PLAYER_CSS_FILE, 'utf8');
+    const cssFiles = collectFiles(STYLES_DIR, '.css');
+    if (cssFiles.length === 0) {
+        console.error('   ❌ 未找到任何 src/styles/*.css 样式文件！');
+        hasErrors = true;
+    }
+    const cssContent = cssFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     if (!cssContent.includes(':not(xflow-confirm-dialog)')) {
-        console.error('   ❌ src/styles/player.css 的 body > :not(...) 屏蔽规则未豁免 Shadow Host <xflow-confirm-dialog>！');
+        console.error('   ❌ src/styles/**/*.css 的 body > :not(...) 屏蔽规则未豁免 Shadow Host <xflow-confirm-dialog>！');
         hasErrors = true;
     } else {
-        console.log('   ✅ Shadow Host <xflow-confirm-dialog> 已在宿主屏蔽规则中正确豁免。');
+        console.log(`   ✅ Shadow Host <xflow-confirm-dialog> 已在宿主屏蔽规则中正确豁免 (${cssFiles.length} 个分层 CSS 文件)。`);
     }
 
     const cssDeclOnly = cssContent.replace(/\/\*[\s\S]*?\*\//g, '');
     const impCount = (cssDeclOnly.match(/!important/g) || []).length;
     if (impCount > MAX_ALLOWED_IMPORTANT) {
-        console.error(`   ❌ player.css !important 超标: 当前 ${impCount} 处 > 基线棘轮 ${MAX_ALLOWED_IMPORTANT} 处！`);
+        console.error(`   ❌ CSS !important 超标: 当前 ${impCount} 处 > 基线棘轮 ${MAX_ALLOWED_IMPORTANT} 处！`);
         hasErrors = true;
     } else {
         console.log(`   ✅ !important 数量受控 (${impCount} / 棘轮上限 ${MAX_ALLOWED_IMPORTANT})`);

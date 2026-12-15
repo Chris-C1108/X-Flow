@@ -48,7 +48,13 @@ export interface SiteAdapter {
     
     // Video Resolution & Lazy Details
     fetchDetailHtml?(postId: string): Promise<string>;
-    parseDetailHtml?(html: string): { title?: string; tweetAccount?: string; videoPath?: string };
+    parseDetailHtml?(html: string): {
+        title?: string;
+        tweetAccount?: string;
+        videoPath?: string;
+        originalUrl?: string;
+        duration?: number;
+    };
     resolveVideoUrl?(videoPath: string): Promise<string>;
     
     // User Profile / Related Videos

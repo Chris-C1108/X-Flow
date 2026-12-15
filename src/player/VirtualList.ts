@@ -12,15 +12,11 @@ export class VirtualList {
     constructor() {
         this.container = document.createElement('div');
         this.container.className = 'vl-container';
-        // background #000 保证背景黑底，隐藏其他节点
-        this.container.style.cssText = 'position: absolute; inset: 0; overflow: hidden; touch-action: pan-x; background: #000; z-index: 10; overflow-anchor: none; contain: layout size style; height: 100dvh;';
         this.nodes = [];
 
         for (let i = 0; i < 5; i++) {
             const node = document.createElement('div');
             node.className = 'tm-video-stage';
-            // Each node uses the existing CSS rules + transform hooks
-            node.style.cssText = 'position: absolute; inset: 0; transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); transform: translateY(100%); z-index: 1;';
             node.innerHTML = `
                 <img class="tm-thumb hidden" alt="" referrerpolicy="no-referrer">
                 <video class="tm-video" playsinline webkit-playsinline preload="metadata"></video>

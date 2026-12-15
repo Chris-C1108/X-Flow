@@ -32,7 +32,7 @@ export class JavtwiAdapter implements SiteAdapter {
         const runtime = getRuntimeAdapter();
         const origin = window.location.origin;
 
-        const key = params.range || params.category || 'top';
+        const key = params.category || params.range || 'top';
         const mapped = key === 'daily' ? 'top' : key;
         const path = mapped.endsWith('.html') ? mapped : `/${mapped}.html`;
 
@@ -53,20 +53,28 @@ export class JavtwiAdapter implements SiteAdapter {
 
             videoLinks.forEach((link, i) => {
                 const videoUrl = link.getAttribute('href') || '';
-                if (!videoUrl) return;
+                const normUrl = normalizeVideoUrl(videoUrl);
+                if (!normUrl) return;
 
                 const img = link.querySelector('img.center_contents') || link.querySelector('img');
-                const thumb = img?.getAttribute('src') || '';
+                const thumb = normalizeVideoUrl(img?.getAttribute('src') || '');
 
-                const idMatch = videoUrl.match(/\/amplify_video\/(\d+)/) || videoUrl.match(/\/ext_tw_video\/(\d+)/) || thumb.match(/\/img\/([^.]+)/);
+                const idMatch = normUrl.match(/\/amplify_video\/(\d+)/) || normUrl.match(/\/ext_tw_video\/(\d+)/) || thumb.match(/\/img\/([^.?]+)/);
                 const id = idMatch ? idMatch[1] : `javtwi_${i}`;
 
-                // Try to find rank text from sibling
-                const rankEl = link.previousElementSibling;
-                const rankText = rankEl && rankEl.classList.contains('center_text_rank') ? rankEl.textContent?.trim() : '';
+                // Walk previous siblings past <br> tags to find .center_text_rank
+                let rankText = '';
+                let prev: Element | null = link.previousElementSibling;
+                for (let step = 0; step < 3 && prev; step++) {
+                    if (prev.tagName === 'A') break;
+                    if (prev.classList?.contains('center_text_rank')) {
+                        rankText = prev.textContent?.trim() || '';
+                        break;
+                    }
+                    prev = prev.previousElementSibling;
+                }
                 const title = rankText ? `${rankText} - JAVTWI Video ${id}` : `JAVTWI Video ${id}`;
 
-                const normUrl = normalizeVideoUrl(videoUrl);
                 const canonicalId = getCanonicalVideoId({ id, url: normUrl });
 
                 posts.push({
