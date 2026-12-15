@@ -219,6 +219,10 @@ export class TwivideoAdapter implements SiteAdapter {
                     ? getCanonicalVideoId({ id: fallbackId, url: directVideoUrl })
                     : fallbackId;
 
+                const snsDirectHref = snsLinkHref && !snsLinkHref.includes('link.php')
+                    ? snsLinkHref
+                    : (itemId ? `${origin}/api/link.php?id=${itemId}` : undefined);
+
                 posts.push({
                     id: canonicalId,
                     url_cd: itemId,
@@ -230,7 +234,7 @@ export class TwivideoAdapter implements SiteAdapter {
                     duration: 0,
                     url: directVideoUrl,
                     isDetailsLoaded: false,
-                    originalUrl: undefined
+                    originalUrl: snsDirectHref
                 });
             });
 
@@ -286,7 +290,15 @@ export class TwivideoAdapter implements SiteAdapter {
             }
         }
 
-        return JSON.stringify({ videoUrl, tweetUrl });
+        // Preserve same-origin stream/link fallback when Cloudflare blocks GM_xmlhttpRequest HEAD
+        if (!videoUrl) {
+            videoUrl = `${origin}/api/video.php?id=${postId}`;
+        }
+        if (!tweetUrl) {
+            tweetUrl = `${origin}/api/link.php?id=${postId}`;
+        }
+
+        return JSON.stringify({ postId, videoUrl, tweetUrl });
     }
 
     parseDetailHtml(html: string): {
@@ -295,6 +307,7 @@ export class TwivideoAdapter implements SiteAdapter {
         videoPath?: string;
         originalUrl?: string;
     } {
+        let postId = '';
         let videoUrl = '';
         let tweetUrl = '';
 
@@ -302,6 +315,7 @@ export class TwivideoAdapter implements SiteAdapter {
             try {
                 const parsed = JSON.parse(html);
                 if (parsed && typeof parsed === 'object') {
+                    postId = String(parsed.postId || '');
                     videoUrl = parsed.videoUrl || '';
                     tweetUrl = parsed.tweetUrl || '';
                 }
@@ -310,14 +324,15 @@ export class TwivideoAdapter implements SiteAdapter {
             }
         }
 
-        const username = parseTwitterHandleFromUrl(tweetUrl);
+        const isTweetStatusUrl = /(?:x|twitter)\.com\//i.test(tweetUrl);
+        const username = isTweetStatusUrl ? parseTwitterHandleFromUrl(tweetUrl) : 'unknown';
         const validHandle = username !== 'unknown' ? username : undefined;
 
         return {
-            title: validHandle ? `@${validHandle} 的推特视频` : undefined,
-            tweetAccount: validHandle,
+            title: validHandle ? `@${validHandle} 的推特视频` : (postId ? `TwiVideo #${postId}` : undefined),
+            tweetAccount: validHandle || 'unknown',
             videoPath: videoUrl,
-            originalUrl: tweetUrl && /(?:x|twitter)\.com\//i.test(tweetUrl) ? tweetUrl : undefined
+            originalUrl: (isTweetStatusUrl || tweetUrl.includes('/api/link.php')) ? tweetUrl : undefined
         };
     }
 
@@ -335,12 +350,17 @@ export class TwivideoAdapter implements SiteAdapter {
                     responseType: 'text',
                     timeoutMs: 8000,
                 });
-                if (res.finalUrl && !res.finalUrl.includes('/api/video.php')) {
+                if (
+                    res.finalUrl &&
+                    !res.finalUrl.includes('/api/video.php') &&
+                    (res.finalUrl.includes('video.twimg.com') || res.finalUrl.includes('.mp4'))
+                ) {
                     return normalizeVideoUrl(res.finalUrl);
                 }
             } catch {
-                return '';
+                // Fall back to direct <video> same-origin 302 playback below
             }
+            return normalizeVideoUrl(fullUrl);
         }
 
         return normalizeVideoUrl(videoPath);

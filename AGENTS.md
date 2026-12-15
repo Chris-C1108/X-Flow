@@ -127,6 +127,7 @@ X-Flow/
 | 27 | twihub, cursor, detail, redirect | SvelteKit cursor pagination + lazy HTML detail parsing & redirect resolving | [twihub_api_and_details_lazy_load.md](.agents/knowledge/twihub_api_and_details_lazy_load.md) |
 | 29 | referrerpolicy, video, twimg, 403, buffer | 【TM-ONLY】 NEVER set `referrerpolicy` on `<video>` tag; rely on `<meta referrer>` | [video_tag_referrer_policy.md](.agents/knowledge/video_tag_referrer_policy.md) |
 | 34 | sessionStorage, LRU, CacheManager, XSS, sanitizeHttpUrl, innerHTML | Cache lists in `sessionStorage` LRU (<=20, not GM); sanitize all HTML/URL/CSS sinks | [cache_session_storage_and_xss_sanitization.md](.agents/knowledge/cache_session_storage_and_xss_sanitization.md) |
+| 36 | cdn-cgi/content, honeypot, loading, cover only, twivideo, monsnode | Ignore CF `/cdn-cgi/content` honeypot; `<video>` 302 fallback + clear `loading` + no empty URL lock | [cf_honeypot_and_cover_only_guard.md](.agents/knowledge/cf_honeypot_and_cover_only_guard.md) |
 
 ### 🚀 Deployment & Pages
 | ID | Trigger Keywords | Verdict | Knowledge File |

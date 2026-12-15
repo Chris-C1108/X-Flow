@@ -55,6 +55,7 @@ export class TwidougaAdapter implements SiteAdapter {
         tweetUrl?: string;
         rankText?: string;
         authorId?: string;
+        favorite?: number;
         publishedAt?: string;
         aspectRatio?: number;
         extraVideos?: Array<{ url: string; thumbnail?: string }>;
@@ -89,7 +90,7 @@ export class TwidougaAdapter implements SiteAdapter {
             title: `${prefix}@${author} 的视频`,
             tweet_account: author,
             authorId: input.authorId || undefined,
-            favorite: 0,
+            favorite: input.favorite ?? 0,
             pv: 0,
             duration: 0,
             url: normVideo,
@@ -137,6 +138,9 @@ export class TwidougaAdapter implements SiteAdapter {
             const rawId = card.getAttribute('data-tweetid') || statusId || card.getAttribute('data-id') || '';
             const authorId = card.getAttribute('data-userid') || '';
             const rankText = card.querySelector('.rank-badge')?.textContent?.trim() || '';
+            const metaText = card.querySelector('.rank-meta')?.textContent || '';
+            const savesMatch = metaText.match(/([\d,]+)\s*回保存/);
+            const favorite = savesMatch ? parseInt(savesMatch[1].replace(/,/g, ''), 10) || 0 : 0;
 
             const item = this.buildItem({
                 rawId,
@@ -146,6 +150,7 @@ export class TwidougaAdapter implements SiteAdapter {
                 tweetUrl,
                 rankText,
                 authorId,
+                favorite,
                 extraVideos: this.extractExtraVideosFromElement(card),
                 fallbackId: `${prefix}_${i}`
             });

@@ -4,7 +4,7 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.6-beta.001
+// @version            6.3.6-beta.002
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
@@ -488,17 +488,22 @@
       return { title, tweetAccount, videoPath };
     }
     async resolveVideoUrl(videoPath) {
+      if (!videoPath) return "";
       const runtime = getRuntimeAdapter();
       const baseUrl = this.getBaseUrl();
       const normalized = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
       const url = videoPath.startsWith("http") ? videoPath : `${normalized}${videoPath}`;
-      const res = await runtime.http.request({
-        method: "HEAD",
-        url,
-        responseType: "text",
-        timeoutMs: 8e3
-      });
-      return res.finalUrl || url;
+      try {
+        const res = await runtime.http.request({
+          method: "HEAD",
+          url,
+          responseType: "text",
+          timeoutMs: 8e3
+        });
+        return res.finalUrl || url;
+      } catch {
+        return url;
+      }
     }
     async fetchAuthorVideos(username, cursor) {
       return { posts: [], nextCursor: "", hasMore: false };
@@ -600,7 +605,9 @@
   function normalizeVideoUrl(url) {
     if (!url) return "";
     let cleaned = url.trim();
-    if (cleaned.startsWith("http://")) {
+    if (cleaned.startsWith("//")) {
+      cleaned = `https:${cleaned}`;
+    } else if (cleaned.startsWith("http://")) {
       cleaned = cleaned.replace("http://", "https://");
     }
     cleaned = cleaned.replace(/\?$/, "");
@@ -858,7 +865,7 @@
         }
       ];
     }
-    mapItems(rawItems) {
+    mapItems(rawItems, metric) {
       return rawItems.map((item) => {
         const tweetId = String(item.tweetId || item.mediaKey || Date.now());
         const username = item.userName || "unknown";
@@ -866,6 +873,8 @@
         const canonicalId = getCanonicalVideoId({ id: tweetId, url: normUrl });
         const hasCount = item.count !== void 0 && item.count !== null;
         const countVal = hasCount ? Math.round(Number(item.count || 0)) : 0;
+        const favorite = hasCount && metric === "likes" ? countVal : 0;
+        const pv = hasCount && (metric === "views" || metric === "downloads") ? countVal : 0;
         const publishedAt = item.createdAt || item.updatedAt || (typeof item.ts === "number" ? new Date(item.ts).toISOString() : void 0);
         return {
           id: canonicalId,
@@ -875,8 +884,8 @@
           tweet_account: username,
           authorDisplayName: item.userDisplayName || void 0,
           authorId: item.userId ? String(item.userId) : void 0,
-          favorite: countVal,
-          pv: hasCount ? countVal * 10 : 0,
+          favorite,
+          pv,
           duration: 0,
           url: normUrl,
           publishedAt,
@@ -912,6 +921,7 @@
       if (res.status >= 200 && res.status < 300 && res.data?.ok) {
         let rawItems = res.data.items || [];
         let nextCursor = res.data.nextCursor;
+        let resolvedMetric = params.sort === "recent" || params.sort === "random" ? "none" : mappedMetric;
         if (rawItems.length === 0 && cursor === "0" && params.sort !== "recent" && params.sort !== "random") {
           if (mappedMetric !== "downloads") {
             const dlRes = await fetchJson(
@@ -920,6 +930,7 @@
             if (dlRes && dlRes.status >= 200 && dlRes.status < 300 && dlRes.data?.ok && dlRes.data.items?.length > 0) {
               rawItems = dlRes.data.items;
               nextCursor = dlRes.data.nextCursor;
+              resolvedMetric = "downloads";
             }
           }
           if (rawItems.length === 0) {
@@ -927,10 +938,11 @@
             if (histRes && histRes.status >= 200 && histRes.status < 300 && histRes.data?.ok && histRes.data.items?.length > 0) {
               rawItems = histRes.data.items;
               nextCursor = histRes.data.nextCursor;
+              resolvedMetric = "none";
             }
           }
         }
-        const posts = this.mapItems(rawItems);
+        const posts = this.mapItems(rawItems, resolvedMetric);
         return {
           posts,
           nextCursor: nextCursor || "",
@@ -1242,7 +1254,7 @@
         const cards = doc.querySelectorAll(".listn");
         const posts = [];
         cards.forEach((card) => {
-          const redirectLink = card.querySelector('a[href*="redirect.php?v="]');
+          const redirectLink = card.querySelector('a[href*="redirect.php?v="], a[href*="twjn.php?v="]');
           const redirectHref = redirectLink?.getAttribute("href") || "";
           const vIdMatch = redirectHref.match(/v=(\d+)/);
           const vId = vIdMatch ? vIdMatch[1] : "";
@@ -1298,35 +1310,43 @@
     parseDetailHtml(html) {
       let videoUrl = "";
       let tweetUrl = "";
-      try {
-        const doc = new DOMParser().parseFromString(html, "text/html");
-        const link = doc.querySelector('a[href*="cdn-cgi/content"]');
-        const href = link?.getAttribute("href") || "";
-        if (href) {
-          const origin = window.location.origin;
-          videoUrl = normalizeVideoUrl(href.startsWith("http") ? href : `${origin}${href}`);
-        }
-      } catch {
-      }
       const atobRe = /atob\(\s*['"]([^'"]+)['"]\s*\)/g;
       const decodedUrls = [];
       let match;
       while ((match = atobRe.exec(html)) !== null) {
         try {
           const decoded = atob(match[1]).trim();
-          if (decoded) decodedUrls.push(decoded);
+          if (decoded && !decoded.includes("/cdn-cgi/content")) decodedUrls.push(decoded);
         } catch {
         }
       }
-      if (!videoUrl) {
-        const vidCandidate = decodedUrls.find((u) => u.includes("video.twimg.com") || u.includes(".mp4")) || decodedUrls.find((u) => /^https?:\/\//i.test(u) && !/(?:x|twitter)\.com\//i.test(u));
-        if (vidCandidate) {
-          videoUrl = normalizeVideoUrl(vidCandidate);
-        }
+      const vidCandidate = decodedUrls.find((u) => u.includes("video.twimg.com") || u.includes(".mp4")) || decodedUrls.find((u) => /^https?:\/\//i.test(u) && !/(?:x|twitter)\.com\//i.test(u));
+      if (vidCandidate) {
+        videoUrl = normalizeVideoUrl(vidCandidate);
       }
       const tweetCandidate = decodedUrls.find((u) => /(?:x|twitter)\.com\//i.test(u));
       if (tweetCandidate) {
         tweetUrl = tweetCandidate;
+      }
+      if (!videoUrl || !tweetUrl) {
+        try {
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          const origin = window.location.origin;
+          if (!videoUrl) {
+            const directEl = doc.querySelector("video source[src], video[src], a#main_link[href]");
+            const rawHref = directEl?.getAttribute("src") || directEl?.getAttribute("href") || "";
+            if (rawHref && !rawHref.includes("/cdn-cgi/content")) {
+              videoUrl = normalizeVideoUrl(rawHref.startsWith("http") ? rawHref : `${origin}${rawHref}`);
+            }
+          }
+          if (!tweetUrl) {
+            const extraHref = doc.querySelector("a#extra_link[href]")?.getAttribute("href") || "";
+            if (extraHref && /(?:x|twitter)\.com\//i.test(extraHref)) {
+              tweetUrl = extraHref;
+            }
+          }
+        } catch {
+        }
       }
       const handle = parseTwitterHandleFromUrl(tweetUrl);
       return {
@@ -1337,34 +1357,15 @@
       };
     }
     async resolveVideoUrl(videoPath) {
-      if (!videoPath) return "";
+      if (!videoPath || videoPath.includes("/cdn-cgi/content")) return "";
       if (videoPath.startsWith("http://") || videoPath.startsWith("https://")) {
         return normalizeVideoUrl(videoPath);
       }
-      try {
-        const doc = new DOMParser().parseFromString(videoPath, "text/html");
-        const link = doc.querySelector('a[href*="cdn-cgi/content"]');
-        const href = link?.getAttribute("href") || "";
-        if (href) {
-          const origin = window.location.origin;
-          return normalizeVideoUrl(href.startsWith("http") ? href : `${origin}${href}`);
-        }
-      } catch (e) {
-        console.error("Failed to parse Monsnode cdn-cgi link", e);
+      const parsed = this.parseDetailHtml(videoPath);
+      if (parsed.videoPath && parsed.videoPath !== videoPath && !parsed.videoPath.includes("/cdn-cgi/content")) {
+        return normalizeVideoUrl(parsed.videoPath);
       }
-      const atobRe = /atob\(\s*['"]([^'"]+)['"]\s*\)/g;
-      const decodedUrls = [];
-      let match;
-      while ((match = atobRe.exec(videoPath)) !== null) {
-        try {
-          const decoded = atob(match[1]).trim();
-          if (decoded) decodedUrls.push(decoded);
-        } catch (e) {
-          console.error("Failed to decode Monsnode video URL base64", e);
-        }
-      }
-      const vidCandidate = decodedUrls.find((u) => u.includes("video.twimg.com") || u.includes(".mp4")) || decodedUrls.find((u) => /^https?:\/\//i.test(u) && !/(?:x|twitter)\.com\//i.test(u)) || decodedUrls[0] || "";
-      return normalizeVideoUrl(vidCandidate);
+      return "";
     }
   };
   _MonsnodeAdapter.RANGE_MAP = {
@@ -1803,6 +1804,7 @@
           const likes = parseInt(likesStr, 10) || 0;
           const fallbackId = itemId || `twivideo_${offset}_${i}`;
           const canonicalId = directVideoUrl ? getCanonicalVideoId({ id: fallbackId, url: directVideoUrl }) : fallbackId;
+          const snsDirectHref = snsLinkHref && !snsLinkHref.includes("link.php") ? snsLinkHref : itemId ? `${origin}/api/link.php?id=${itemId}` : void 0;
           posts.push({
             id: canonicalId,
             url_cd: itemId,
@@ -1814,7 +1816,7 @@
             duration: 0,
             url: directVideoUrl,
             isDetailsLoaded: false,
-            originalUrl: void 0
+            originalUrl: snsDirectHref
           });
         });
         const nextOffset = String((parseInt(offset, 10) || 0) + (posts.length > 0 ? limitNum : 0));
@@ -1855,15 +1857,23 @@
           tweetUrl = candidate;
         }
       }
-      return JSON.stringify({ videoUrl, tweetUrl });
+      if (!videoUrl) {
+        videoUrl = `${origin}/api/video.php?id=${postId}`;
+      }
+      if (!tweetUrl) {
+        tweetUrl = `${origin}/api/link.php?id=${postId}`;
+      }
+      return JSON.stringify({ postId, videoUrl, tweetUrl });
     }
     parseDetailHtml(html) {
+      let postId = "";
       let videoUrl = "";
       let tweetUrl = "";
       if (html) {
         try {
           const parsed = JSON.parse(html);
           if (parsed && typeof parsed === "object") {
+            postId = String(parsed.postId || "");
             videoUrl = parsed.videoUrl || "";
             tweetUrl = parsed.tweetUrl || "";
           }
@@ -1871,13 +1881,14 @@
           tweetUrl = html.trim();
         }
       }
-      const username = parseTwitterHandleFromUrl(tweetUrl);
+      const isTweetStatusUrl = /(?:x|twitter)\.com\//i.test(tweetUrl);
+      const username = isTweetStatusUrl ? parseTwitterHandleFromUrl(tweetUrl) : "unknown";
       const validHandle = username !== "unknown" ? username : void 0;
       return {
-        title: validHandle ? `@${validHandle} \u7684\u63A8\u7279\u89C6\u9891` : void 0,
-        tweetAccount: validHandle,
+        title: validHandle ? `@${validHandle} \u7684\u63A8\u7279\u89C6\u9891` : postId ? `TwiVideo #${postId}` : void 0,
+        tweetAccount: validHandle || "unknown",
         videoPath: videoUrl,
-        originalUrl: tweetUrl && /(?:x|twitter)\.com\//i.test(tweetUrl) ? tweetUrl : void 0
+        originalUrl: isTweetStatusUrl || tweetUrl.includes("/api/link.php") ? tweetUrl : void 0
       };
     }
     async resolveVideoUrl(videoPath) {
@@ -1893,12 +1904,12 @@
             responseType: "text",
             timeoutMs: 8e3
           });
-          if (res.finalUrl && !res.finalUrl.includes("/api/video.php")) {
+          if (res.finalUrl && !res.finalUrl.includes("/api/video.php") && (res.finalUrl.includes("video.twimg.com") || res.finalUrl.includes(".mp4"))) {
             return normalizeVideoUrl(res.finalUrl);
           }
         } catch {
-          return "";
         }
+        return normalizeVideoUrl(fullUrl);
       }
       return normalizeVideoUrl(videoPath);
     }
@@ -1979,7 +1990,7 @@
         title: `${prefix}@${author} \u7684\u89C6\u9891`,
         tweet_account: author,
         authorId: input.authorId || void 0,
-        favorite: 0,
+        favorite: input.favorite ?? 0,
         pv: 0,
         duration: 0,
         url: normVideo,
@@ -2020,6 +2031,9 @@
         const rawId = card.getAttribute("data-tweetid") || statusId || card.getAttribute("data-id") || "";
         const authorId = card.getAttribute("data-userid") || "";
         const rankText = card.querySelector(".rank-badge")?.textContent?.trim() || "";
+        const metaText = card.querySelector(".rank-meta")?.textContent || "";
+        const savesMatch = metaText.match(/([\d,]+)\s*回保存/);
+        const favorite = savesMatch ? parseInt(savesMatch[1].replace(/,/g, ""), 10) || 0 : 0;
         const item = this.buildItem({
           rawId,
           videoUrl,
@@ -2028,6 +2042,7 @@
           tweetUrl,
           rankText,
           authorId,
+          favorite,
           extraVideos: this.extractExtraVideosFromElement(card),
           fallbackId: `${prefix}_${i}`
         });
@@ -2277,14 +2292,25 @@
           const idMatch = normUrl.match(/\/amplify_video\/(\d+)/) || normUrl.match(/\/ext_tw_video\/(\d+)/) || thumb.match(/\/img\/([^.?]+)/);
           const id = idMatch ? idMatch[1] : `javtwi_${i}`;
           let rankText = "";
-          let prev = link.previousElementSibling;
-          for (let step = 0; step < 3 && prev; step++) {
-            if (prev.tagName === "A") break;
-            if (prev.classList?.contains("center_text_rank")) {
-              rankText = prev.textContent?.trim() || "";
+          let next = link.nextElementSibling ?? null;
+          for (let step = 0; step < 6 && next; step++) {
+            if (next.tagName === "A" && next.classList?.contains("center_contents")) break;
+            if (next.classList?.contains("center_text_rank")) {
+              rankText = next.textContent?.trim() || "";
               break;
             }
-            prev = prev.previousElementSibling;
+            next = next.nextElementSibling ?? null;
+          }
+          if (!rankText) {
+            let prev = link.previousElementSibling;
+            for (let step = 0; step < 3 && prev; step++) {
+              if (prev.tagName === "A") break;
+              if (prev.classList?.contains("center_text_rank")) {
+                rankText = prev.textContent?.trim() || "";
+                break;
+              }
+              prev = prev.previousElementSibling;
+            }
           }
           const title = rankText ? `${rankText} - JAVTWI Video ${id}` : `JAVTWI Video ${id}`;
           const canonicalId = getCanonicalVideoId({ id, url: normUrl });
@@ -2375,7 +2401,7 @@
           tweet_account: handle,
           authorDisplayName: item.user?.twitter_name,
           authorAvatar: normalizeVideoUrl(item.user?.user_thumbnail) || void 0,
-          favorite: Number(item.favorite || 0),
+          favorite: Number(item.favorite ?? item.good ?? 0),
           pv: Number(item.views || 0),
           duration: Math.round(Number(directVid?.duration || 0)),
           url: normVideoUrl,
@@ -2456,13 +2482,19 @@
         const videos = Array.isArray(data?.video) ? data.video : [];
         const vid = videos.find(
           (v) => !v.is_myfans_sample && typeof v.video_link === "string" && v.video_link.includes("video.twimg.com")
-        ) || videos.find((v) => typeof v.video_link === "string" && v.video_link.includes(".mp4"));
-        const videoPath = normalizeVideoUrl(vid?.video_link);
-        const duration = vid?.duration ? Math.round(Number(vid.duration)) : void 0;
-        const tweetAccount = vid?.twitter_id || data.user?.twitter_id || data.twitter_id || void 0;
-        const rawTweetId = vid?.tweet_id ? String(vid.tweet_id) : "";
-        const originalUrl = rawTweetId && /^\d+$/.test(rawTweetId) ? `https://x.com/${tweetAccount || "i"}/status/${rawTweetId}` : void 0;
+        ) || videos.find((v) => !v.is_myfans_sample && typeof v.video_link === "string" && v.video_link.includes(".mp4")) || videos.find((v) => typeof v.video_link === "string" && v.video_link.includes(".mp4"));
+        const twSrc = data.twitter_source;
+        const rawVideoLink = vid?.video_link || twSrc?.video_link || "";
+        const videoPath = normalizeVideoUrl(rawVideoLink);
+        const rawDuration = vid?.duration || twSrc?.duration;
+        const duration = rawDuration ? Math.round(Number(rawDuration)) : void 0;
+        const tweetAccount = vid?.twitter_id || twSrc?.twitter_id || data.user?.twitter_id || data.twitter_id || void 0;
+        const rawTweetId = String(vid?.tweet_id || twSrc?.tweet_id || "");
+        const originalUrl = twSrc?.tweet_url || (rawTweetId && /^\d+$/.test(rawTweetId) ? `https://x.com/${tweetAccount || "i"}/status/${rawTweetId}` : void 0);
+        const rawText = data.seo_title || data.tweet || data.posted_text || "";
+        const title = rawText ? rawText.length > 120 ? rawText.substring(0, 120) + "..." : rawText : void 0;
         return {
+          title,
           tweetAccount,
           videoPath,
           originalUrl,
@@ -2843,6 +2875,7 @@
       this.detailListeners = [];
       this.activeRequestId = 0;
       this.preloadInFlight =  new Set();
+      this.detailInFlight =  new Map();
       this.currentQuery = {
         isAnimeOnly: false,
         range: "daily",
@@ -2967,54 +3000,63 @@
       }
     }
     async loadDetails(item) {
-      if (!item || item.isDetailsLoaded) return item;
-      try {
-        const lookupId = item.url_cd || item.id;
-        log(`PoolManager: Loading details for post ${lookupId}`);
-        const html = await this.api.fetchDetailHtml(lookupId);
-        const adapter = AdapterManager.getInstance().getActiveAdapter();
-        const parsed = adapter.parseDetailHtml ? adapter.parseDetailHtml(html) : {};
-        if (parsed.tweetAccount && parsed.tweetAccount !== "unknown" && parsed.tweetAccount !== "loading") {
-          item.tweet_account = parsed.tweetAccount;
-        } else if (!item.tweet_account) {
-          item.tweet_account = "unknown";
-        }
-        if (parsed.title) {
-          item.title = parsed.title;
-        } else if (!item.title) {
-          item.title = `@${item.tweet_account || "unknown"}`;
-        }
-        if (parsed.originalUrl) {
-          item.originalUrl = parsed.originalUrl;
-        }
-        if (typeof parsed.duration === "number" && parsed.duration > 0) {
-          item.duration = Math.round(parsed.duration);
-        }
-        if (Array.isArray(parsed.tags) && parsed.tags.length > 0) {
-          item.tags = parsed.tags;
-        }
-        if (parsed.authorAvatar) {
-          item.authorAvatar = parsed.authorAvatar;
-        }
-        const videoPath = parsed.videoPath || "";
-        if (videoPath) {
-          log(`PoolManager: Resolving video URL for ${videoPath}`);
-          let resolved = await this.api.resolveVideoUrl(videoPath);
-          if (resolved && resolved.startsWith("http://")) {
-            resolved = resolved.replace("http://", "https://");
+      if (!item || item.isDetailsLoaded && item.url) return item;
+      const lookupId = item.url_cd || item.id;
+      const flightKey = `${this.getSiteKey()}:${lookupId}`;
+      const existing = this.detailInFlight.get(flightKey);
+      if (existing) return existing;
+      const task = (async () => {
+        try {
+          log(`PoolManager: Loading details for post ${lookupId}`);
+          const html = await this.api.fetchDetailHtml(lookupId);
+          const adapter = AdapterManager.getInstance().getActiveAdapter();
+          const parsed = adapter.parseDetailHtml ? adapter.parseDetailHtml(html) : {};
+          if (parsed.tweetAccount && parsed.tweetAccount !== "unknown" && parsed.tweetAccount !== "loading") {
+            item.tweet_account = parsed.tweetAccount;
+          } else if (!item.tweet_account || item.tweet_account === "loading") {
+            item.tweet_account = "unknown";
           }
-          if (resolved) {
-            item.url = resolved;
-            item.id = getCanonicalVideoId(item);
+          if (parsed.title && parsed.title !== "Loading...") {
+            item.title = parsed.title;
+          } else if (!item.title || item.title === "Loading...") {
+            item.title = item.tweet_account && item.tweet_account !== "unknown" ? `@${item.tweet_account}` : String(item.id || lookupId);
           }
+          if (parsed.originalUrl) {
+            item.originalUrl = parsed.originalUrl;
+          }
+          if (typeof parsed.duration === "number" && parsed.duration > 0) {
+            item.duration = Math.round(parsed.duration);
+          }
+          if (Array.isArray(parsed.tags) && parsed.tags.length > 0) {
+            item.tags = parsed.tags;
+          }
+          if (parsed.authorAvatar) {
+            item.authorAvatar = parsed.authorAvatar;
+          }
+          const videoPath = parsed.videoPath || "";
+          if (videoPath) {
+            log(`PoolManager: Resolving video URL for ${videoPath}`);
+            let resolved = await this.api.resolveVideoUrl(videoPath);
+            if (resolved && resolved.startsWith("http://")) {
+              resolved = resolved.replace("http://", "https://");
+            }
+            if (resolved) {
+              item.url = resolved;
+              item.id = getCanonicalVideoId(item);
+            }
+          }
+          item.isDetailsLoaded = Boolean(item.url);
+          this.detailListeners.forEach((cb) => cb(item));
+          log(`PoolManager: Loaded details for ${item.id} (resolved=${Boolean(item.url)})`);
+        } catch (e) {
+          log(`PoolManager: Failed to load details for ${item.id}`, e);
+        } finally {
+          this.detailInFlight.delete(flightKey);
         }
-        item.isDetailsLoaded = true;
-        this.detailListeners.forEach((cb) => cb(item));
-        log(`PoolManager: Loaded details for ${item.id}`);
-      } catch (e) {
-        log(`PoolManager: Failed to load details for ${item.id}`, e);
-      }
-      return item;
+        return item;
+      })();
+      this.detailInFlight.set(flightKey, task);
+      return task;
     }
     getFilterGroups() {
       return this.api.getFilterGroups();
@@ -4282,7 +4324,7 @@
     if (value >= 1e4) return (value / 1e4).toFixed(1).replace(/\.0$/, "") + wanUnit;
     return String(value);
   }
-  const SCRIPT_VERSION = "6.3.6-beta.001";
+  const SCRIPT_VERSION = "6.3.6-beta.002";
   function getScriptVersion() {
     try {
       if (typeof GM_info !== "undefined" && GM_info?.script?.version) {
@@ -6494,6 +6536,12 @@ ${message}`)) {
       const thumb = node.querySelector(".tm-thumb");
       const loadPromise = this.pool.loadDetails(item);
       const idxStr = logicalIndex.toString();
+      const showError = () => {
+        if (video.getAttribute("data-index") !== idxStr) return;
+        thumb.classList.add("hidden");
+        video.style.opacity = "0";
+        node.querySelector(".tm-error-overlay")?.classList.remove("hidden");
+      };
       if (video.getAttribute("data-index") !== idxStr) {
         video.pause();
         video.removeAttribute("src");
@@ -6521,17 +6569,24 @@ ${message}`)) {
         video.oncanplay = showVideo;
         video.onplaying = showVideo;
         video.onloadedmetadata = showVideo;
-        video.onerror = () => {
-          if (video.getAttribute("data-index") !== idxStr) return;
-          thumb.classList.add("hidden");
-          video.style.opacity = "0";
-          node.querySelector(".tm-error-overlay")?.classList.remove("hidden");
-        };
+        video.onerror = showError;
       }
-      const resolvedItem = await loadPromise;
+      let resolvedItem = item;
+      try {
+        resolvedItem = await loadPromise;
+      } catch {
+        showError();
+        if (logicalIndex === this.currentIndex) this.playCurrent();
+        return;
+      }
       if (video.getAttribute("data-index") !== idxStr) return;
       const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
-      if (safeVideoUrl && video.src !== safeVideoUrl) video.src = safeVideoUrl;
+      if (!safeVideoUrl) {
+        showError();
+        if (logicalIndex === this.currentIndex) this.playCurrent();
+        return;
+      }
+      if (video.src !== safeVideoUrl) video.src = safeVideoUrl;
       if (logicalIndex === this.currentIndex) {
         this.playCurrent();
         this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
@@ -6576,10 +6631,12 @@ ${message}`)) {
       if (!list.length) return;
       const item = list[this.currentIndex];
       const videoId = String(item.id);
-      const cleanName = this.getCleanBloggerName(item.authorDisplayName || item.tweet_account || "");
+      const cleanName = this.getCleanBloggerName(item.authorDisplayName || (item.tweet_account !== "loading" ? item.tweet_account : "") || "");
       if (this.authorText) this.authorText.textContent = cleanName;
-      this.titleText.textContent = item.isDetailsLoaded ? item.title || "" : t("loadingText");
-      this.titleText.style.display = item.title ? "" : "none";
+      const hasRealTitle = Boolean(item.title && item.title !== "Loading...");
+      const resolvedTitle = hasRealTitle ? item.title : item.isDetailsLoaded ? "" : t("loadingText");
+      this.titleText.textContent = resolvedTitle;
+      this.titleText.style.display = resolvedTitle ? "" : "none";
       if (this.tagsEl) {
         const tags = Array.isArray(item.tags) ? item.tags.filter(Boolean).slice(0, 3) : [];
         if (tags.length > 0) {
@@ -6873,8 +6930,16 @@ ${message}`)) {
       const onPlay = () => {
         card.classList.add("video-playing");
       };
+      const onError = () => {
+        if (this.hoverVideo === video) {
+          this.clearActiveHoverVideo();
+        } else {
+          video.remove();
+        }
+      };
       video.addEventListener("playing", onPlay, { once: true });
       video.addEventListener("timeupdate", onPlay, { once: true });
+      video.addEventListener("error", onError, { once: true });
       card.appendChild(video);
       this.hoverVideo = video;
       video.play().catch(() => {

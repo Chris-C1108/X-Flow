@@ -87,7 +87,9 @@ export function extractAttr(el: Element | null, selector: string, attr: string):
 export function normalizeVideoUrl(url: string | null | undefined): string {
     if (!url) return '';
     let cleaned = url.trim();
-    if (cleaned.startsWith('http://')) {
+    if (cleaned.startsWith('//')) {
+        cleaned = `https:${cleaned}`;
+    } else if (cleaned.startsWith('http://')) {
         cleaned = cleaned.replace('http://', 'https://');
     }
     cleaned = cleaned.replace(/\?$/, '');

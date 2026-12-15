@@ -24,10 +24,18 @@ interface UraakaTweet {
     tweet_time?: string;
     views: number;
     favorite: number;
+    good?: number;
     seo_title: string | null;
     is_super_promoted: boolean;
     myfans_promote?: boolean;
     has_playable_video?: boolean;
+    twitter_source?: {
+        tweet_id?: string;
+        twitter_id?: string;
+        video_link?: string;
+        tweet_url?: string;
+        duration?: number;
+    };
     user?: {
         twitter_id: string;
         twitter_name: string;
@@ -133,7 +141,7 @@ export class UraakaTimesAdapter implements SiteAdapter {
                 tweet_account: handle,
                 authorDisplayName: item.user?.twitter_name,
                 authorAvatar: normalizeVideoUrl(item.user?.user_thumbnail) || undefined,
-                favorite: Number(item.favorite || 0),
+                favorite: Number(item.favorite ?? item.good ?? 0),
                 pv: Number(item.views || 0),
                 duration: Math.round(Number(directVid?.duration || 0)),
                 url: normVideoUrl,
@@ -240,18 +248,27 @@ export class UraakaTimesAdapter implements SiteAdapter {
                 videos.find(
                     (v) => !v.is_myfans_sample && typeof v.video_link === 'string' && v.video_link.includes('video.twimg.com')
                 ) ||
+                videos.find((v) => !v.is_myfans_sample && typeof v.video_link === 'string' && v.video_link.includes('.mp4')) ||
                 videos.find((v) => typeof v.video_link === 'string' && v.video_link.includes('.mp4'));
 
-            const videoPath = normalizeVideoUrl(vid?.video_link);
-            const duration = vid?.duration ? Math.round(Number(vid.duration)) : undefined;
-            const tweetAccount = vid?.twitter_id || data.user?.twitter_id || data.twitter_id || undefined;
-            const rawTweetId = vid?.tweet_id ? String(vid.tweet_id) : '';
+            const twSrc = data.twitter_source;
+            const rawVideoLink = vid?.video_link || twSrc?.video_link || '';
+            const videoPath = normalizeVideoUrl(rawVideoLink);
+            const rawDuration = vid?.duration || twSrc?.duration;
+            const duration = rawDuration ? Math.round(Number(rawDuration)) : undefined;
+            const tweetAccount = vid?.twitter_id || twSrc?.twitter_id || data.user?.twitter_id || data.twitter_id || undefined;
+            const rawTweetId = String(vid?.tweet_id || twSrc?.tweet_id || '');
             const originalUrl =
-                rawTweetId && /^\d+$/.test(rawTweetId)
+                twSrc?.tweet_url ||
+                (rawTweetId && /^\d+$/.test(rawTweetId)
                     ? `https://x.com/${tweetAccount || 'i'}/status/${rawTweetId}`
-                    : undefined;
+                    : undefined);
+
+            const rawText = data.seo_title || data.tweet || data.posted_text || '';
+            const title = rawText ? (rawText.length > 120 ? rawText.substring(0, 120) + '...' : rawText) : undefined;
 
             return {
+                title,
                 tweetAccount,
                 videoPath,
                 originalUrl,

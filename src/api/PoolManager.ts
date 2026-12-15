@@ -35,6 +35,7 @@ export class PoolManager {
     private detailListeners: ((item: UnifiedVideoItem) => void)[] = [];
     private activeRequestId: number = 0;
     private preloadInFlight = new Set<string>();
+    private detailInFlight = new Map<string, Promise<UnifiedVideoItem>>();
     private readonly runtime: RuntimeAdapter;
 
     // Current active query state
@@ -208,60 +209,73 @@ export class PoolManager {
      * 延迟加载视频详情（推特账号，标题，最终视频流地址）
      */
     public async loadDetails(item: UnifiedVideoItem): Promise<UnifiedVideoItem> {
-        if (!item || item.isDetailsLoaded) return item;
+        if (!item || (item.isDetailsLoaded && item.url)) return item;
 
-        try {
-            const lookupId = item.url_cd || item.id;
-            log(`PoolManager: Loading details for post ${lookupId}`);
-            const html = await this.api.fetchDetailHtml(lookupId);
+        const lookupId = item.url_cd || item.id;
+        const flightKey = `${this.getSiteKey()}:${lookupId}`;
+        const existing = this.detailInFlight.get(flightKey);
+        if (existing) return existing;
 
-            const adapter = AdapterManager.getInstance().getActiveAdapter();
-            const parsed = adapter.parseDetailHtml ? adapter.parseDetailHtml(html) : {};
+        const task = (async (): Promise<UnifiedVideoItem> => {
+            try {
+                log(`PoolManager: Loading details for post ${lookupId}`);
+                const html = await this.api.fetchDetailHtml(lookupId);
 
-            if (parsed.tweetAccount && parsed.tweetAccount !== 'unknown' && parsed.tweetAccount !== 'loading') {
-                item.tweet_account = parsed.tweetAccount;
-            } else if (!item.tweet_account) {
-                item.tweet_account = 'unknown';
-            }
+                const adapter = AdapterManager.getInstance().getActiveAdapter();
+                const parsed = adapter.parseDetailHtml ? adapter.parseDetailHtml(html) : {};
 
-            if (parsed.title) {
-                item.title = parsed.title;
-            } else if (!item.title) {
-                item.title = `@${item.tweet_account || 'unknown'}`;
-            }
-
-            if (parsed.originalUrl) {
-                item.originalUrl = parsed.originalUrl;
-            }
-            if (typeof parsed.duration === 'number' && parsed.duration > 0) {
-                item.duration = Math.round(parsed.duration);
-            }
-            if (Array.isArray(parsed.tags) && parsed.tags.length > 0) {
-                item.tags = parsed.tags;
-            }
-            if (parsed.authorAvatar) {
-                item.authorAvatar = parsed.authorAvatar;
-            }
-
-            const videoPath = parsed.videoPath || '';
-            if (videoPath) {
-                log(`PoolManager: Resolving video URL for ${videoPath}`);
-                let resolved = await this.api.resolveVideoUrl(videoPath);
-                if (resolved && resolved.startsWith('http://')) {
-                    resolved = resolved.replace('http://', 'https://');
+                if (parsed.tweetAccount && parsed.tweetAccount !== 'unknown' && parsed.tweetAccount !== 'loading') {
+                    item.tweet_account = parsed.tweetAccount;
+                } else if (!item.tweet_account || item.tweet_account === 'loading') {
+                    item.tweet_account = 'unknown';
                 }
-                if (resolved) {
-                    item.url = resolved;
-                    item.id = getCanonicalVideoId(item);
+
+                if (parsed.title && parsed.title !== 'Loading...') {
+                    item.title = parsed.title;
+                } else if (!item.title || item.title === 'Loading...') {
+                    item.title = item.tweet_account && item.tweet_account !== 'unknown'
+                        ? `@${item.tweet_account}`
+                        : String(item.id || lookupId);
                 }
+
+                if (parsed.originalUrl) {
+                    item.originalUrl = parsed.originalUrl;
+                }
+                if (typeof parsed.duration === 'number' && parsed.duration > 0) {
+                    item.duration = Math.round(parsed.duration);
+                }
+                if (Array.isArray(parsed.tags) && parsed.tags.length > 0) {
+                    item.tags = parsed.tags;
+                }
+                if (parsed.authorAvatar) {
+                    item.authorAvatar = parsed.authorAvatar;
+                }
+
+                const videoPath = parsed.videoPath || '';
+                if (videoPath) {
+                    log(`PoolManager: Resolving video URL for ${videoPath}`);
+                    let resolved = await this.api.resolveVideoUrl(videoPath);
+                    if (resolved && resolved.startsWith('http://')) {
+                        resolved = resolved.replace('http://', 'https://');
+                    }
+                    if (resolved) {
+                        item.url = resolved;
+                        item.id = getCanonicalVideoId(item);
+                    }
+                }
+                item.isDetailsLoaded = Boolean(item.url);
+                this.detailListeners.forEach(cb => cb(item));
+                log(`PoolManager: Loaded details for ${item.id} (resolved=${Boolean(item.url)})`);
+            } catch (e) {
+                log(`PoolManager: Failed to load details for ${item.id}`, e);
+            } finally {
+                this.detailInFlight.delete(flightKey);
             }
-            item.isDetailsLoaded = true;
-            this.detailListeners.forEach(cb => cb(item));
-            log(`PoolManager: Loaded details for ${item.id}`);
-        } catch (e) {
-            log(`PoolManager: Failed to load details for ${item.id}`, e);
-        }
-        return item;
+            return item;
+        })();
+
+        this.detailInFlight.set(flightKey, task);
+        return task;
     }
 
     public getFilterGroups(): FilterGroup[] {

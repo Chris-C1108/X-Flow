@@ -363,6 +363,13 @@ export class TikTokMode {
         const loadPromise = this.pool.loadDetails(item);
         const idxStr = logicalIndex.toString();
 
+        const showError = () => {
+            if (video.getAttribute('data-index') !== idxStr) return;
+            thumb.classList.add('hidden');
+            video.style.opacity = '0';
+            node.querySelector('.tm-error-overlay')?.classList.remove('hidden');
+        };
+
         if (video.getAttribute('data-index') !== idxStr) {
             video.pause();
             video.removeAttribute('src');
@@ -389,18 +396,25 @@ export class TikTokMode {
             video.oncanplay = showVideo;
             video.onplaying = showVideo;
             video.onloadedmetadata = showVideo;
-            video.onerror = () => {
-                if (video.getAttribute('data-index') !== idxStr) return;
-                thumb.classList.add('hidden');
-                video.style.opacity = '0';
-                node.querySelector('.tm-error-overlay')?.classList.remove('hidden');
-            };
+            video.onerror = showError;
         }
 
-        const resolvedItem = await loadPromise;
+        let resolvedItem = item;
+        try {
+            resolvedItem = await loadPromise;
+        } catch {
+            showError();
+            if (logicalIndex === this.currentIndex) this.playCurrent();
+            return;
+        }
         if (video.getAttribute('data-index') !== idxStr) return;
         const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
-        if (safeVideoUrl && video.src !== safeVideoUrl) video.src = safeVideoUrl;
+        if (!safeVideoUrl) {
+            showError();
+            if (logicalIndex === this.currentIndex) this.playCurrent();
+            return;
+        }
+        if (video.src !== safeVideoUrl) video.src = safeVideoUrl;
         if (logicalIndex === this.currentIndex) {
             this.playCurrent();
             this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
@@ -447,10 +461,12 @@ export class TikTokMode {
 
         const item = list[this.currentIndex];
         const videoId = String(item.id);
-        const cleanName = this.getCleanBloggerName(item.authorDisplayName || item.tweet_account || '');
+        const cleanName = this.getCleanBloggerName(item.authorDisplayName || (item.tweet_account !== 'loading' ? item.tweet_account : '') || '');
         if (this.authorText) this.authorText.textContent = cleanName;
-        this.titleText.textContent = item.isDetailsLoaded ? (item.title || '') : t('loadingText');
-        this.titleText.style.display = item.title ? '' : 'none';
+        const hasRealTitle = Boolean(item.title && item.title !== 'Loading...');
+        const resolvedTitle = hasRealTitle ? item.title : (item.isDetailsLoaded ? '' : t('loadingText'));
+        this.titleText.textContent = resolvedTitle;
+        this.titleText.style.display = resolvedTitle ? '' : 'none';
 
         if (this.tagsEl) {
             const tags = Array.isArray(item.tags) ? item.tags.filter(Boolean).slice(0, 3) : [];

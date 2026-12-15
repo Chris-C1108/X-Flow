@@ -65,7 +65,7 @@ export class NextApiAdapter implements SiteAdapter {
         ];
     }
 
-    private mapItems(rawItems: any[]): UnifiedVideoItem[] {
+    private mapItems(rawItems: any[], metric: string): UnifiedVideoItem[] {
         return rawItems.map((item: any) => {
             const tweetId = String(item.tweetId || item.mediaKey || Date.now());
             const username = item.userName || 'unknown';
@@ -73,6 +73,8 @@ export class NextApiAdapter implements SiteAdapter {
             const canonicalId = getCanonicalVideoId({ id: tweetId, url: normUrl });
             const hasCount = item.count !== undefined && item.count !== null;
             const countVal = hasCount ? Math.round(Number(item.count || 0)) : 0;
+            const favorite = hasCount && metric === 'likes' ? countVal : 0;
+            const pv = hasCount && (metric === 'views' || metric === 'downloads') ? countVal : 0;
 
             const publishedAt =
                 item.createdAt ||
@@ -87,8 +89,8 @@ export class NextApiAdapter implements SiteAdapter {
                 tweet_account: username,
                 authorDisplayName: item.userDisplayName || undefined,
                 authorId: item.userId ? String(item.userId) : undefined,
-                favorite: countVal,
-                pv: hasCount ? countVal * 10 : 0,
+                favorite,
+                pv,
                 duration: 0,
                 url: normUrl,
                 publishedAt,
@@ -133,6 +135,7 @@ export class NextApiAdapter implements SiteAdapter {
         if (res.status >= 200 && res.status < 300 && res.data?.ok) {
             let rawItems: any[] = res.data.items || [];
             let nextCursor = res.data.nextCursor;
+            let resolvedMetric = (params.sort === 'recent' || params.sort === 'random') ? 'none' : mappedMetric;
 
             // TwiIdol / sparse-period fallback on initial page when ranking yields empty
             if (
@@ -148,6 +151,7 @@ export class NextApiAdapter implements SiteAdapter {
                     if (dlRes && dlRes.status >= 200 && dlRes.status < 300 && dlRes.data?.ok && dlRes.data.items?.length > 0) {
                         rawItems = dlRes.data.items;
                         nextCursor = dlRes.data.nextCursor;
+                        resolvedMetric = 'downloads';
                     }
                 }
                 if (rawItems.length === 0) {
@@ -155,11 +159,12 @@ export class NextApiAdapter implements SiteAdapter {
                     if (histRes && histRes.status >= 200 && histRes.status < 300 && histRes.data?.ok && histRes.data.items?.length > 0) {
                         rawItems = histRes.data.items;
                         nextCursor = histRes.data.nextCursor;
+                        resolvedMetric = 'none';
                     }
                 }
             }
 
-            const posts = this.mapItems(rawItems);
+            const posts = this.mapItems(rawItems, resolvedMetric);
             return {
                 posts,
                 nextCursor: nextCursor || '',

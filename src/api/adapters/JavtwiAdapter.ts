@@ -62,16 +62,28 @@ export class JavtwiAdapter implements SiteAdapter {
                 const idMatch = normUrl.match(/\/amplify_video\/(\d+)/) || normUrl.match(/\/ext_tw_video\/(\d+)/) || thumb.match(/\/img\/([^.?]+)/);
                 const id = idMatch ? idMatch[1] : `javtwi_${i}`;
 
-                // Walk previous siblings past <br> tags to find .center_text_rank
+                // On live javtwi pages, .center_text_rank ("No.1") sits after the action icons following each video <a>;
+                // check following siblings first (before the next video link), and fall back to preceding siblings for legacy/test markup.
                 let rankText = '';
-                let prev: Element | null = link.previousElementSibling;
-                for (let step = 0; step < 3 && prev; step++) {
-                    if (prev.tagName === 'A') break;
-                    if (prev.classList?.contains('center_text_rank')) {
-                        rankText = prev.textContent?.trim() || '';
+                let next: Element | null = (link as unknown as { nextElementSibling?: Element | null }).nextElementSibling ?? null;
+                for (let step = 0; step < 6 && next; step++) {
+                    if (next.tagName === 'A' && next.classList?.contains('center_contents')) break;
+                    if (next.classList?.contains('center_text_rank')) {
+                        rankText = next.textContent?.trim() || '';
                         break;
                     }
-                    prev = prev.previousElementSibling;
+                    next = (next as unknown as { nextElementSibling?: Element | null }).nextElementSibling ?? null;
+                }
+                if (!rankText) {
+                    let prev: Element | null = link.previousElementSibling;
+                    for (let step = 0; step < 3 && prev; step++) {
+                        if (prev.tagName === 'A') break;
+                        if (prev.classList?.contains('center_text_rank')) {
+                            rankText = prev.textContent?.trim() || '';
+                            break;
+                        }
+                        prev = prev.previousElementSibling;
+                    }
                 }
                 const title = rankText ? `${rankText} - JAVTWI Video ${id}` : `JAVTWI Video ${id}`;
 

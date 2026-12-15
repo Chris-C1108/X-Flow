@@ -158,19 +158,23 @@ export class TwiHubAdapter implements SiteAdapter {
     }
 
     async resolveVideoUrl(videoPath: string): Promise<string> {
+        if (!videoPath) return '';
         const runtime = getRuntimeAdapter();
         const baseUrl = this.getBaseUrl();
         const normalized = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
         const url = videoPath.startsWith('http') ? videoPath : `${normalized}${videoPath}`;
 
-        const res = await runtime.http.request<string>({
-            method: 'HEAD',
-            url: url,
-            responseType: 'text',
-            timeoutMs: 8000,
-        });
-
-        return res.finalUrl || url;
+        try {
+            const res = await runtime.http.request<string>({
+                method: 'HEAD',
+                url: url,
+                responseType: 'text',
+                timeoutMs: 8000,
+            });
+            return res.finalUrl || url;
+        } catch {
+            return url;
+        }
     }
 
     async fetchAuthorVideos(username: string, cursor?: string): Promise<FetchListResult> {

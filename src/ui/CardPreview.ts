@@ -192,8 +192,16 @@ export class CardPreview {
         const onPlay = () => {
             card.classList.add('video-playing');
         };
+        const onError = () => {
+            if (this.hoverVideo === video) {
+                this.clearActiveHoverVideo();
+            } else {
+                video.remove();
+            }
+        };
         video.addEventListener('playing', onPlay, { once: true });
         video.addEventListener('timeupdate', onPlay, { once: true });
+        video.addEventListener('error', onError, { once: true });
 
         card.appendChild(video);
         this.hoverVideo = video;

@@ -63,6 +63,12 @@ class MockElement {
         return idx > 0 ? this.parent.children[idx - 1] : null;
     }
 
+    get nextElementSibling() {
+        if (!this.parent) return null;
+        const idx = this.parent.children.indexOf(this);
+        return idx >= 0 && idx < this.parent.children.length - 1 ? this.parent.children[idx + 1] : null;
+    }
+
     get textContent() {
         const own = this.textParts.join('');
         const childText = this.children.map((c) => c.textContent).join('');
@@ -478,6 +484,7 @@ function createTestEnv(origin, handler) {
                          data-image="https://pbs.twimg.com/amplify_video_thumb/2132021694453936128/img/2XQogkW4LPR16-_a.jpg"
                          data-url="https://x.com/iFZICsVCy616007/status/2132021762095526110">
                         <div class="rank-badge">第1位</div>
+                        <div class="rank-meta">21回保存 · <a href="creator.php?id=123">@iFZICsVCy616007</a></div>
                     </div>
                 `,
                 data: '',
@@ -527,6 +534,7 @@ function createTestEnv(origin, handler) {
     assert.equal(daily.posts[0].tweet_account, 'iFZICsVCy616007');
     assert.equal(daily.posts[0].url_cd, '2132021762095526110');
     assert.equal(daily.posts[0].title.startsWith('第1位 - '), true);
+    assert.equal(daily.posts[0].favorite, 21);
     assert.equal(daily.nextCursor, '2');
     assert.equal(daily.hasMore, true);
 
@@ -608,6 +616,19 @@ function createTestEnv(origin, handler) {
     assert.equal(parsed.originalUrl, 'https://x.com/reznov_rodas/status/2131989205135864011');
     assert.equal(parsed.videoPath, 'https://video.twimg.com/amplify_video/2131988906069368833/vid/avc1/406x720/N2-gs_CQEsuBJglK.mp4');
     assert.equal(await adapter.resolveVideoUrl(parsed.videoPath), parsed.videoPath);
+
+    // Cloudflare-blocked HEAD fallback must still yield playable same-origin stream & clear 'loading'
+    createTestEnv('https://twivideo.net', async () => ({ status: 403, text: 'Just a moment...', data: '' }));
+    const blockedDetail = await adapter.fetchDetailHtml('4478293');
+    const blockedParsed = adapter.parseDetailHtml(blockedDetail);
+    assert.equal(blockedParsed.videoPath, 'https://twivideo.net/api/video.php?id=4478293');
+    assert.equal(blockedParsed.originalUrl, 'https://twivideo.net/api/link.php?id=4478293');
+    assert.equal(blockedParsed.tweetAccount, 'unknown');
+    assert.equal(blockedParsed.title, 'TwiVideo #4478293');
+    assert.equal(
+        await adapter.resolveVideoUrl('https://twivideo.net/api/video.php?id=4478293'),
+        'https://twivideo.net/api/video.php?id=4478293'
+    );
 }
 
 // ── 4. UraakaTimesAdapter tests ──────────────────────────────────────────
@@ -789,6 +810,24 @@ function createTestEnv(origin, handler) {
 
     const authorRes = await adapter.fetchAuthorVideos('msr_466');
     assert.equal(authorRes.posts.length, 1);
+
+    // twitter_source fallback when video array lacks mp4 link
+    const twSrcDetail = JSON.stringify({
+        tweet_id: 'uuid-tw-src',
+        twitter_source: {
+            tweet_id: '2131723162933223483',
+            twitter_id: 'kotomeguchan',
+            tweet_url: 'https://x.com/kotomeguchan/status/2131723162933223483',
+            video_link: 'https://video.twimg.com/amplify_video/2131723094750556160/vid/avc1/1080x1920/ok.mp4',
+            duration: 45,
+        },
+        video: [{ video_link: null, video_format: 'm3u8', is_myfans_sample: true }],
+    });
+    const parsedTwSrc = adapter.parseDetailHtml(twSrcDetail);
+    assert.equal(parsedTwSrc.videoPath, 'https://video.twimg.com/amplify_video/2131723094750556160/vid/avc1/1080x1920/ok.mp4');
+    assert.equal(parsedTwSrc.tweetAccount, 'kotomeguchan');
+    assert.equal(parsedTwSrc.originalUrl, 'https://x.com/kotomeguchan/status/2131723162933223483');
+    assert.equal(parsedTwSrc.duration, 45);
 }
 
 // ── 5. XiaoHuangNiaoAdapter tests ────────────────────────────────────────
@@ -939,6 +978,8 @@ function createTestEnv(origin, handler) {
     assert.equal(fallbackRes.posts[0].tweet_account, '2525youka2525');
     assert.equal(fallbackRes.posts[0].authorId, '123456789');
     assert.equal(fallbackRes.posts[0].publishedAt, '2026-04-04T01:02:03Z');
+    assert.equal(fallbackRes.posts[0].pv, 15, 'downloads metric should report count in pv rather than count*10');
+    assert.equal(fallbackRes.posts[0].favorite, 0);
 
     const randomRes = await adapter.fetchList({ sort: 'random', cursor: '0' }, false);
     assert.equal(randomRes.posts.length, 1);
@@ -1000,6 +1041,30 @@ function createTestEnv(origin, handler) {
     assert.equal(res.posts[0].url, 'https://video.twimg.com/amplify_video/1937875887107842048/vid/avc1/1280x720/g0zuJuWjWKCeiGYc.mp4');
     assert.equal(res.posts[0].thumbnail, 'https://pbs.twimg.com/amplify_video_thumb/1937875887107842048/img/DARn_ttmf4GFHpTk.jpg');
     assert.equal(res.posts[0].title.startsWith('No.1 - '), true);
+
+    // Live HTML places .center_text_rank AFTER each video anchor (not before)
+    assert.equal(mod.Helper.normalizeVideoUrl('//video.twimg.com/proto_rel.mp4?'), 'https://video.twimg.com/proto_rel.mp4');
+    createTestEnv('https://javtwi.com', async () => ({
+        status: 200,
+        text: `
+            <a class="center_contents" href="http://video.twimg.com/amplify_video/111/vid/1280x720/a.mp4?">
+                <img class="center_contents" src="http://pbs.twimg.com/a.jpg" />
+            </a>
+            <a class="center_post_plus" href="https://x.com"></a>
+            <a class="center_post_minus" href="https://x.com"></a>
+            <a class="center_search" href="https://google.com"></a>
+            <span class="center_text_rank">No.1</span>
+            <a class="center_contents" href="http://video.twimg.com/amplify_video/222/vid/1280x720/b.mp4?">
+                <img class="center_contents" src="http://pbs.twimg.com/b.jpg" />
+            </a>
+            <span class="center_text_rank">No.2</span>
+        `,
+        data: '',
+    }));
+    const liveOrderRes = await adapter.fetchList({ category: 'top' }, false);
+    assert.equal(liveOrderRes.posts.length, 2);
+    assert.equal(liveOrderRes.posts[0].title.startsWith('No.1 - '), true);
+    assert.equal(liveOrderRes.posts[1].title.startsWith('No.2 - '), true);
 }
 
 // ── 9. MonsnodeAdapter tests ─────────────────────────────────────────────
@@ -1023,13 +1088,14 @@ function createTestEnv(origin, handler) {
 
     const vidB64 = Buffer.from('https://video.twimg.com/amplify_video/2123320668234334208/vid/avc1/640x360/90Oh0uVhKZ-_DLtC.mp4?tag=29').toString('base64');
     const twB64 = Buffer.from('https://x.com/Blackshirtsex/status/2124989876659687780').toString('base64');
-    const html = `<script>var u = atob('${vidB64}'); var eu = atob('${twB64}');</script>`;
+    const html = `<a href="https://monsnode.com/cdn-cgi/content?id=honeypot" aria-hidden="true"></a><script>var u = atob('${vidB64}'); var eu = atob('${twB64}');</script>`;
 
     const parsed = adapter.parseDetailHtml(html);
     assert.equal(parsed.tweetAccount, 'Blackshirtsex');
     assert.equal(parsed.originalUrl, 'https://x.com/Blackshirtsex/status/2124989876659687780');
     assert.equal(parsed.videoPath.includes('video.twimg.com'), true);
     assert.equal(await adapter.resolveVideoUrl(parsed.videoPath), parsed.videoPath);
+    assert.equal(await adapter.resolveVideoUrl('https://monsnode.com/cdn-cgi/content?id=honeypot'), '');
 }
 
 // ── 10. XHotVideoAdapter tests ───────────────────────────────────────────
@@ -1210,6 +1276,49 @@ function createTestEnv(origin, handler) {
     const sim = await pool.fetchSimilarVideos(item);
     assert.equal(sim.length, 1);
     assert.equal(sim[0].id, 'sim789');
+
+    // Concurrent loadDetails coalescing + sentinel clearing + retry when video URL empty
+    let detailHits = 0;
+    let shouldResolve = false;
+    mod.AdapterManager.instance = undefined;
+    const { runtime: rt2 } = createTestEnv('https://xhotvideo.com', async (opts) => {
+        if (opts.url.endsWith('/video/retry123')) {
+            detailHits++;
+            return {
+                status: 200,
+                text: shouldResolve
+                    ? `<h1>Real Title</h1><video id="mainPlayer"><source src="https://video.twimg.com/ext_tw_video/777/pu/vid/avc1/720x1280/ok.mp4" /></video>`
+                    : `<div>missing</div>`,
+                data: '',
+            };
+        }
+        return { status: 200, text: '', data: '' };
+    });
+    const pool2 = new mod.PoolManager(rt2);
+    const pendingItem = {
+        id: 'retry123',
+        url_cd: 'retry123',
+        thumbnail: 'https://pbs.twimg.com/r.jpg',
+        title: 'Loading...',
+        tweet_account: 'loading',
+        favorite: 0,
+        pv: 0,
+        duration: 0,
+        url: '',
+        isDetailsLoaded: false,
+    };
+    await Promise.all([pool2.loadDetails(pendingItem), pool2.loadDetails(pendingItem)]);
+    assert.equal(detailHits, 1, 'concurrent loadDetails calls must coalesce into one request');
+    assert.equal(pendingItem.tweet_account, 'unknown', 'loading sentinel must be replaced when detail parse returns nothing');
+    assert.equal(pendingItem.title, 'retry123', 'Loading... title must fall back cleanly');
+    assert.equal(pendingItem.isDetailsLoaded, false, 'empty video URL must not permanently lock isDetailsLoaded');
+
+    shouldResolve = true;
+    await pool2.loadDetails(pendingItem);
+    assert.equal(detailHits, 2, 'failed detail load with empty URL must allow subsequent retry');
+    assert.equal(pendingItem.title, 'Real Title');
+    assert.equal(pendingItem.url, 'https://video.twimg.com/ext_tw_video/777/pu/vid/avc1/720x1280/ok.mp4');
+    assert.equal(pendingItem.isDetailsLoaded, true);
 }
 
 // ── 13. SiteRegistry, AdapterManager & architectural boundary checks ─────
