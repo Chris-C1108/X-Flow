@@ -95,7 +95,7 @@ try {
 
 // 1a. 全局错误抑制: 阻止 React #418 错误触发框架级错误恢复逻辑
 //     React 内部使用 try-catch 但某些路径依赖 window.onerror 传播
-window.onerror = () => true;
+try { window.onerror = () => true; } catch (_) {}
 window.addEventListener('unhandledrejection', (e) => { e.preventDefault(); });
 window.addEventListener('error', (e) => {
     e.preventDefault();
@@ -110,26 +110,32 @@ try { window.location.assign = (() => {}) as any; } catch (_) {}
 try { window.location.reload = (() => {}) as any; } catch (_) {}
 try { window.history.pushState = (() => {}) as any; } catch (_) {}
 try { window.history.replaceState = (() => {}) as any; } catch (_) {}
-(window as any).__XFLOW_ORIG_OPEN__ = typeof window.open === 'function' ? window.open.bind(window) : null;
-window.open = () => null;
+try {
+    (window as any).__XFLOW_ORIG_OPEN__ = typeof window.open === 'function' ? window.open.bind(window) : null;
+} catch (_) {}
+try { window.open = () => null; } catch (_) {}
 
 // 1c. 桌面端不可在 document.open() 前调用 window.stop()：
 //     HTML Standard §8.4.3 规定 loading 阶段调用 window.stop() 会永久置位 active_parser_was_aborted，
 //     导致后续 document.open() / document.write() 静默失效；移动端则会在 Layer 2 内部调用 window.stop()。
 
-// 1d. 清除所有定时器: 杀死 React inline script 注册的异步任务
-//     在 document-start 阶段，定时器数量极少（React bootstrap 可能注册了 0-5 个）
+// 1d. 清除所有定时器: 杀死 React inline script 注册的异步任务（限制步长防 Safari 大数 timer ID 卡死）
 const _noop = () => {};
-const _sentinelTimerId = window.setTimeout(_noop, 0);
-for (let i = 1; i < _sentinelTimerId; i++) {
-    window.clearTimeout(i);
-    window.clearInterval(i);
-}
-window.clearTimeout(_sentinelTimerId);
+try {
+    const _sentinelTimerId = window.setTimeout(_noop, 0);
+    if (typeof _sentinelTimerId === 'number' && _sentinelTimerId > 0) {
+        const _startId = Math.max(1, _sentinelTimerId - 500);
+        for (let i = _startId; i < _sentinelTimerId; i++) {
+            window.clearTimeout(i);
+            window.clearInterval(i);
+        }
+        window.clearTimeout(_sentinelTimerId);
+    }
+} catch (_) {}
 
 // 1e. 冻结 requestAnimationFrame: 阻止 React 渲染循环
-const _origRAF = window.requestAnimationFrame;
-window.requestAnimationFrame = () => 0;
+const _origRAF = typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame.bind(window) : null;
+try { window.requestAnimationFrame = () => 0; } catch (_) {}
 
 // ── 冻结 origin（document.open 后 location 仍可用，但保险起见提前捕获）──
 (window as any).__XFLOW_ORIGIN__ = window.location.origin;
@@ -210,24 +216,34 @@ const _writeCleanInnerHtml = () => {
     return false;
 };
 
-const _applyCleanSlate = () => {
+const _applyCleanSlate = (onReady: () => void) => {
     if (_isMobile) {
-        if (!_writeCleanInnerHtml()) {
-            let applied = false;
-            const applyOnce = () => {
-                if (applied) return false;
-                if (_writeCleanInnerHtml()) {
-                    applied = true;
-                    return true;
-                }
-                return false;
-            };
+        if (_writeCleanInnerHtml()) {
+            onReady();
+            return;
+        }
+
+        let applied = false;
+        const applyOnce = () => {
+            if (applied) return false;
+            if (_writeCleanInnerHtml()) {
+                applied = true;
+                onReady();
+                return true;
+            }
+            return false;
+        };
+        try {
             const docObserver = new MutationObserver(() => {
                 if (applyOnce()) docObserver.disconnect();
             });
             docObserver.observe(document, { childList: true });
             window.addEventListener('DOMContentLoaded', () => {
                 if (applyOnce()) docObserver.disconnect();
+            }, { once: true });
+        } catch (_) {
+            window.addEventListener('DOMContentLoaded', () => {
+                applyOnce();
             }, { once: true });
         }
         return;
@@ -242,61 +258,66 @@ const _applyCleanSlate = () => {
     if (!document.getElementById('xflow-app-root')) {
         _writeCleanInnerHtml();
     }
+    onReady();
 };
-
-_applyCleanSlate();
 
 // ═══════════════════════════════════════════════════════════════
 // Layer 3: Post-write 恢复与验证
 // ═══════════════════════════════════════════════════════════════
 
 // 3a. 恢复 requestAnimationFrame（X-Flow 自身动画需要）
-window.requestAnimationFrame = _origRAF;
+try { if (_origRAF) window.requestAnimationFrame = _origRAF; } catch (_) {}
 
 // 3b. 选择性错误处理 — 只抑制 React zombie 代码的错误，放行 X-Flow 自身错误
-window.onerror = (msg) => {
-    if (typeof msg === 'string' &&
-        (msg.includes('React') || msg.includes('#418') ||
-         msg.includes('hydrat') || msg.includes('Minified') ||
-         msg.includes('__next') || msg.includes('NEXT'))) {
-        return true; // 吞掉 React/Next.js 错误
-    }
-    return false; // 放行 X-Flow 错误
-};
+try {
+    window.onerror = (msg) => {
+        if (typeof msg === 'string' &&
+            (msg.includes('React') || msg.includes('#418') ||
+             msg.includes('hydrat') || msg.includes('Minified') ||
+             msg.includes('__next') || msg.includes('NEXT'))) {
+            return true; // 吞掉 React/Next.js 错误
+        }
+        return false; // 放行 X-Flow 错误
+    };
+} catch (_) {}
 
 // ── iframe 提权防御：阻止任何 iframe 修改 top.location ─────────
-const _origCreate = document.createElement.bind(document);
-document.createElement = function(tag: string, options?: ElementCreationOptions) {
-    const el = _origCreate(tag, options);
-    if (tag.toLowerCase() === 'iframe') {
-        el.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-    }
-    return el;
-};
+try {
+    const _origCreate = document.createElement.bind(document);
+    document.createElement = function(tag: string, options?: ElementCreationOptions) {
+        const el = _origCreate(tag, options);
+        if (String(tag).toLowerCase() === 'iframe') {
+            el.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+        }
+        return el;
+    };
+} catch (_) {}
 
 // MutationObserver 兜底：捕获任何绕过 createElement 的 iframe 注入
-const _observeTarget = document.documentElement || document;
-new MutationObserver((mutations) => {
-    // ⚠️ 严防 React Hydration 删除 meta[name="referrer"]
-    if (!document.querySelector('meta[name="referrer"]')) {
-        const mr = document.createElement('meta');
-        mr.name = 'referrer';
-        mr.content = 'no-referrer';
-        if (document.head) document.head.appendChild(mr);
-    }
+try {
+    const _observeTarget = document.documentElement || document;
+    new MutationObserver((mutations) => {
+        // ⚠️ 严防 React Hydration 删除 meta[name="referrer"]
+        if (!document.querySelector('meta[name="referrer"]')) {
+            const mr = document.createElement('meta');
+            mr.name = 'referrer';
+            mr.content = 'no-referrer';
+            if (document.head) document.head.appendChild(mr);
+        }
 
-    for (const m of mutations) {
-        for (const node of m.addedNodes) {
-            if ((node as HTMLElement).tagName === 'IFRAME') {
-                const iframe = node as HTMLIFrameElement;
-                if (!iframe.hasAttribute('sandbox') ||
-                    iframe.getAttribute('sandbox')!.includes('allow-top-navigation')) {
-                    iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+        for (const m of mutations) {
+            for (const node of m.addedNodes) {
+                if ((node as HTMLElement).tagName === 'IFRAME') {
+                    const iframe = node as HTMLIFrameElement;
+                    if (!iframe.hasAttribute('sandbox') ||
+                        iframe.getAttribute('sandbox')!.includes('allow-top-navigation')) {
+                        iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+                    }
                 }
             }
         }
-    }
-}).observe(_observeTarget, { childList: true, subtree: true });
+    }).observe(_observeTarget, { childList: true, subtree: true });
+} catch (_) {}
 
 // ── 启动应用 ──────────────────────────────────────────────────
 console.log('X-Flow v6 Pro: 3-layer defense active — clean slate');
@@ -325,28 +346,45 @@ const _bootSandbox = (instance: Sandbox) => {
         });
 };
 
-const sandbox = Sandbox.getInstance();
-_bootSandbox(sandbox);
+_applyCleanSlate(() => {
+    _bootSandbox(Sandbox.getInstance());
+});
 
 // ── Layer 4: Fallback re-injection ──────────────────────────
 // document.open/write/close 可能在某些浏览器场景下失败（back-forward cache、
 // prerender、late parser re-assertion）。定时验证 appRoot 是否仍存在，
 // 如果原始站点内容接管了 DOM，则重新清洗并注入。
 const _verifyAndRecover = () => {
+    const appRoot = document.getElementById('xflow-app-root');
+    const hasAppStyle = !!document.querySelector('style[data-xflow-app="1"]');
     const splash = document.getElementById('xflow-splash');
     if (splash) {
         const splashAge = Date.now() - _xflowInitStartedAt;
-        if (splashAge < 4000) return;
+        if (appRoot?.dataset.xflowState === 'booting' && splashAge < 4000) return;
 
         console.warn('X-Flow: splash stuck beyond boot window — force removing');
         splash.remove();
     }
 
-    const appRoot = document.getElementById('xflow-app-root');
     const shellReady = !!appRoot?.querySelector('.app-layout') && !!appRoot?.querySelector('#main-scroll');
-    if (shellReady && appRoot?.dataset.xflowState === 'ready') return;
+    if (shellReady && appRoot?.dataset.xflowState === 'ready' && hasAppStyle) {
+        if (document.body) {
+            const allowedIds = new Set(['xflow-app-root', 'xflow-splash', 'xflow-net-banner']);
+            Array.from(document.body.children).forEach((child) => {
+                const tag = child.tagName?.toLowerCase();
+                if (
+                    !allowedIds.has(child.id) &&
+                    tag !== 'xflow-confirm-dialog' &&
+                    !child.classList?.contains('xflow-confirm-overlay')
+                ) {
+                    child.remove();
+                }
+            });
+        }
+        return;
+    }
 
-    console.warn(`X-Flow: app shell unhealthy (state=${appRoot?.dataset.xflowState ?? 'missing'}) — re-injecting!`);
+    console.warn(`X-Flow: app shell unhealthy (state=${appRoot?.dataset.xflowState ?? 'missing'}, style=${hasAppStyle}) — re-injecting!`);
 
     // 强制清洗 body
     let body = document.body;
@@ -365,16 +403,18 @@ const _verifyAndRecover = () => {
     newRoot.dataset.xflowState = 'recovering';
     body?.appendChild(newRoot);
 
+    const headTarget = document.head || document.documentElement;
+
     // 重新注入 meta referrer
-    if (!document.querySelector('meta[name="referrer"]')) {
+    if (headTarget && !document.querySelector('meta[name="referrer"]')) {
         const mr = document.createElement('meta');
         mr.name = 'referrer';
         mr.content = 'no-referrer';
-        document.head.appendChild(mr);
+        headTarget.appendChild(mr);
     }
 
     // 重新注入 CSP（如果 head 被篡改）
-    if (!document.querySelector('meta[http-equiv="Content-Security-Policy"]')) {
+    if (headTarget && !document.querySelector('meta[http-equiv="Content-Security-Policy"]')) {
         const csp = document.createElement('meta');
         csp.httpEquiv = 'Content-Security-Policy';
         csp.content = "default-src 'self' 'unsafe-inline' data: blob:; " +
@@ -386,7 +426,7 @@ const _verifyAndRecover = () => {
             `style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; ` +
             "font-src 'self' https://fonts.gstatic.com; " +
             `object-src 'none'; base-uri 'self' ${window.location.origin};`;
-        document.head.appendChild(csp);
+        headTarget.appendChild(csp);
     }
 
     // 重新初始化 Sandbox（单例会跳过，需要重置）
@@ -395,6 +435,12 @@ const _verifyAndRecover = () => {
     _bootSandbox(freshSandbox);
 };
 
+if (_isMobile) {
+    window.addEventListener('DOMContentLoaded', _verifyAndRecover, { once: true });
+    window.addEventListener('load', _verifyAndRecover, { once: true });
+    setTimeout(_verifyAndRecover, 1500);
+}
+
 // 延迟验证：3s 和 6s（覆盖启动失败与 splash 卡死的窗口）
 setTimeout(_verifyAndRecover, 3000);
 setTimeout(_verifyAndRecover, 6000);
@@ -402,6 +448,6 @@ setTimeout(_verifyAndRecover, 6000);
 // ── 10 秒后完全恢复错误处理 ──
 // React zombie 代码超过此时间应已全部死亡（定时器已清、rAF 已冻结过）
 setTimeout(() => {
-    window.onerror = null;
+    try { window.onerror = null; } catch (_) {}
 }, 10000);
 }

@@ -118,6 +118,7 @@ export class TikTokMode {
 
     public ensureInDom(): void {
         const root = document.getElementById('xflow-app-root') || document.body;
+        if (!root) return;
         if (!root.contains(this.modal)) root.appendChild(this.modal);
     }
 

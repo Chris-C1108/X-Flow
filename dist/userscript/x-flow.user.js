@@ -4,7 +4,7 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.5-beta.002
+// @version            6.3.5-beta.003
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
@@ -142,8 +142,12 @@
   const userscriptAdapter = {
     env: {
       mode: "userscript",
-      apiBase: getOrigin(),
-      isAnimeHost: Boolean(window.__XFLOW_IS_ANIME__ ?? window.location.hostname.includes("anime"))
+      get apiBase() {
+        return getOrigin();
+      },
+      get isAnimeHost() {
+        return Boolean(window.__XFLOW_IS_ANIME__ ?? window.location.hostname.includes("anime"));
+      }
     },
     http: {
       request(options) {
@@ -4262,7 +4266,7 @@
     if (value >= 1e4) return (value / 1e4).toFixed(1).replace(/\.0$/, "") + wanUnit;
     return String(value);
   }
-  const SCRIPT_VERSION = "6.3.5-beta.002";
+  const SCRIPT_VERSION = "6.3.5-beta.003";
   function getScriptVersion() {
     var _a;
     try {
@@ -5298,7 +5302,9 @@
     }
 }
 `;
-  class ConfirmModalElement extends HTMLElement {
+  const BaseHTMLElement = typeof HTMLElement === "function" ? HTMLElement : class {
+  };
+  class ConfirmModalElement extends BaseHTMLElement {
     constructor() {
       super();
       this.activeKeyHandler = null;
@@ -5313,11 +5319,18 @@
     open(title, message, onConfirm, onCancel) {
       var _a, _b;
       this.shadow.innerHTML = "";
+      let attachedSheet = false;
       if (typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in this.shadow) {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(confirmDialogCss);
-        this.shadow.adoptedStyleSheets = [sheet];
-      } else {
+        try {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(confirmDialogCss);
+          this.shadow.adoptedStyleSheets = [sheet];
+          attachedSheet = true;
+        } catch {
+          attachedSheet = false;
+        }
+      }
+      if (!attachedSheet) {
         const style = document.createElement("style");
         style.textContent = confirmDialogCss;
         this.shadow.appendChild(style);
@@ -5391,18 +5404,33 @@
     }
   }
   function ensureConfirmModalElement() {
-    if (typeof customElements !== "undefined" && !customElements.get("xflow-confirm-dialog")) {
-      customElements.define("xflow-confirm-dialog", ConfirmModalElement);
+    try {
+      if (typeof customElements !== "undefined" && customElements !== null && typeof customElements.get === "function" && typeof customElements.define === "function") {
+        if (!customElements.get("xflow-confirm-dialog")) {
+          customElements.define("xflow-confirm-dialog", ConfirmModalElement);
+        }
+        return !!customElements.get("xflow-confirm-dialog");
+      }
+    } catch {
     }
+    return false;
   }
-  ensureConfirmModalElement();
   function showConfirmModal(title, message, onConfirm, onCancel) {
-    ensureConfirmModalElement();
-    const dialog = document.createElement("xflow-confirm-dialog");
-    const openDialog = typeof document.querySelector === "function" ? document.querySelector("dialog[open]") : null;
-    const mountRoot = openDialog && openDialog.isConnected !== false ? openDialog : document.body || document.documentElement;
-    mountRoot == null ? void 0 : mountRoot.appendChild(dialog);
-    dialog.open(title, message, onConfirm, onCancel);
+    const registered = ensureConfirmModalElement();
+    const dialog = registered ? document.createElement("xflow-confirm-dialog") : null;
+    if (dialog && typeof dialog.open === "function") {
+      const openDialog = typeof document.querySelector === "function" ? document.querySelector("dialog[open]") : null;
+      const mountRoot = openDialog && openDialog.isConnected !== false ? openDialog : document.body || document.documentElement;
+      mountRoot == null ? void 0 : mountRoot.appendChild(dialog);
+      dialog.open(title, message, onConfirm, onCancel);
+      return;
+    }
+    if (typeof window !== "undefined" && typeof window.confirm === "function") {
+      if (window.confirm(`${title}
+${message}`)) {
+        onConfirm();
+      }
+    }
   }
   function openExternalTab(rawUrl) {
     const safeUrl = sanitizeHttpUrl(rawUrl);
@@ -6227,6 +6255,7 @@
     }
     ensureInDom() {
       const root = document.getElementById("xflow-app-root") || document.body;
+      if (!root) return;
       if (!root.contains(this.modal)) root.appendChild(this.modal);
     }
     init() {
@@ -7936,7 +7965,7 @@
       }
       body == null ? void 0 : body.classList.add("xf-boot-body");
       const existingRoot = document.getElementById("xflow-app-root");
-      if (existingRoot instanceof HTMLElement) {
+      if (existingRoot && existingRoot.nodeType === 1) {
         return existingRoot;
       }
       log("Sandbox: appRoot missing after document.write() \u2014 rebuilding shell");
@@ -8113,7 +8142,10 @@
       }
     } catch (_) {
     }
-    window.onerror = () => true;
+    try {
+      window.onerror = () => true;
+    } catch (_) {
+    }
     window.addEventListener("unhandledrejection", (e) => {
       e.preventDefault();
     });
@@ -8146,18 +8178,33 @@
       };
     } catch (_) {
     }
-    window.__XFLOW_ORIG_OPEN__ = typeof window.open === "function" ? window.open.bind(window) : null;
-    window.open = () => null;
+    try {
+      window.__XFLOW_ORIG_OPEN__ = typeof window.open === "function" ? window.open.bind(window) : null;
+    } catch (_) {
+    }
+    try {
+      window.open = () => null;
+    } catch (_) {
+    }
     const _noop = () => {
     };
-    const _sentinelTimerId = window.setTimeout(_noop, 0);
-    for (let i = 1; i < _sentinelTimerId; i++) {
-      window.clearTimeout(i);
-      window.clearInterval(i);
+    try {
+      const _sentinelTimerId = window.setTimeout(_noop, 0);
+      if (typeof _sentinelTimerId === "number" && _sentinelTimerId > 0) {
+        const _startId = Math.max(1, _sentinelTimerId - 500);
+        for (let i = _startId; i < _sentinelTimerId; i++) {
+          window.clearTimeout(i);
+          window.clearInterval(i);
+        }
+        window.clearTimeout(_sentinelTimerId);
+      }
+    } catch (_) {
     }
-    window.clearTimeout(_sentinelTimerId);
-    const _origRAF = window.requestAnimationFrame;
-    window.requestAnimationFrame = () => 0;
+    const _origRAF = typeof window.requestAnimationFrame === "function" ? window.requestAnimationFrame.bind(window) : null;
+    try {
+      window.requestAnimationFrame = () => 0;
+    } catch (_) {
+    }
     window.__XFLOW_ORIGIN__ = window.location.origin;
     window.__XFLOW_IS_ANIME__ = window.location.hostname.includes("anime");
     const _isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 0;
@@ -8214,24 +8261,33 @@
       }
       return false;
     };
-    const _applyCleanSlate = () => {
+    const _applyCleanSlate = (onReady) => {
       if (_isMobile) {
-        if (!_writeCleanInnerHtml()) {
-          let applied = false;
-          const applyOnce = () => {
-            if (applied) return false;
-            if (_writeCleanInnerHtml()) {
-              applied = true;
-              return true;
-            }
-            return false;
-          };
+        if (_writeCleanInnerHtml()) {
+          onReady();
+          return;
+        }
+        let applied = false;
+        const applyOnce = () => {
+          if (applied) return false;
+          if (_writeCleanInnerHtml()) {
+            applied = true;
+            onReady();
+            return true;
+          }
+          return false;
+        };
+        try {
           const docObserver = new MutationObserver(() => {
             if (applyOnce()) docObserver.disconnect();
           });
           docObserver.observe(document, { childList: true });
           window.addEventListener("DOMContentLoaded", () => {
             if (applyOnce()) docObserver.disconnect();
+          }, { once: true });
+        } catch (_) {
+          window.addEventListener("DOMContentLoaded", () => {
+            applyOnce();
           }, { once: true });
         }
         return;
@@ -8245,42 +8301,54 @@
       if (!document.getElementById("xflow-app-root")) {
         _writeCleanInnerHtml();
       }
+      onReady();
     };
-    _applyCleanSlate();
-    window.requestAnimationFrame = _origRAF;
-    window.onerror = (msg) => {
-      if (typeof msg === "string" && (msg.includes("React") || msg.includes("#418") || msg.includes("hydrat") || msg.includes("Minified") || msg.includes("__next") || msg.includes("NEXT"))) {
-        return true;
-      }
-      return false;
-    };
-    const _origCreate = document.createElement.bind(document);
-    document.createElement = function(tag, options) {
-      const el = _origCreate(tag, options);
-      if (tag.toLowerCase() === "iframe") {
-        el.setAttribute("sandbox", "allow-scripts allow-same-origin");
-      }
-      return el;
-    };
-    const _observeTarget = document.documentElement || document;
-    new MutationObserver((mutations) => {
-      if (!document.querySelector('meta[name="referrer"]')) {
-        const mr = document.createElement("meta");
-        mr.name = "referrer";
-        mr.content = "no-referrer";
-        if (document.head) document.head.appendChild(mr);
-      }
-      for (const m of mutations) {
-        for (const node of m.addedNodes) {
-          if (node.tagName === "IFRAME") {
-            const iframe = node;
-            if (!iframe.hasAttribute("sandbox") || iframe.getAttribute("sandbox").includes("allow-top-navigation")) {
-              iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    try {
+      if (_origRAF) window.requestAnimationFrame = _origRAF;
+    } catch (_) {
+    }
+    try {
+      window.onerror = (msg) => {
+        if (typeof msg === "string" && (msg.includes("React") || msg.includes("#418") || msg.includes("hydrat") || msg.includes("Minified") || msg.includes("__next") || msg.includes("NEXT"))) {
+          return true;
+        }
+        return false;
+      };
+    } catch (_) {
+    }
+    try {
+      const _origCreate = document.createElement.bind(document);
+      document.createElement = function(tag, options) {
+        const el = _origCreate(tag, options);
+        if (String(tag).toLowerCase() === "iframe") {
+          el.setAttribute("sandbox", "allow-scripts allow-same-origin");
+        }
+        return el;
+      };
+    } catch (_) {
+    }
+    try {
+      const _observeTarget = document.documentElement || document;
+      new MutationObserver((mutations) => {
+        if (!document.querySelector('meta[name="referrer"]')) {
+          const mr = document.createElement("meta");
+          mr.name = "referrer";
+          mr.content = "no-referrer";
+          if (document.head) document.head.appendChild(mr);
+        }
+        for (const m of mutations) {
+          for (const node of m.addedNodes) {
+            if (node.tagName === "IFRAME") {
+              const iframe = node;
+              if (!iframe.hasAttribute("sandbox") || iframe.getAttribute("sandbox").includes("allow-top-navigation")) {
+                iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
+              }
             }
           }
         }
-      }
-    }).observe(_observeTarget, { childList: true, subtree: true });
+      }).observe(_observeTarget, { childList: true, subtree: true });
+    } catch (_) {
+    }
     console.log("X-Flow v6 Pro: 3-layer defense active \u2014 clean slate");
     const _removeSplash = () => {
       var _a;
@@ -8301,20 +8369,34 @@
         _clearEarlyBootArtifacts();
       });
     };
-    const sandbox = Sandbox.getInstance();
-    _bootSandbox(sandbox);
+    _applyCleanSlate(() => {
+      _bootSandbox(Sandbox.getInstance());
+    });
     const _verifyAndRecover = () => {
+      const appRoot = document.getElementById("xflow-app-root");
+      const hasAppStyle = !!document.querySelector('style[data-xflow-app="1"]');
       const splash = document.getElementById("xflow-splash");
       if (splash) {
         const splashAge = Date.now() - _xflowInitStartedAt;
-        if (splashAge < 4e3) return;
+        if ((appRoot == null ? void 0 : appRoot.dataset.xflowState) === "booting" && splashAge < 4e3) return;
         console.warn("X-Flow: splash stuck beyond boot window \u2014 force removing");
         splash.remove();
       }
-      const appRoot = document.getElementById("xflow-app-root");
       const shellReady = !!(appRoot == null ? void 0 : appRoot.querySelector(".app-layout")) && !!(appRoot == null ? void 0 : appRoot.querySelector("#main-scroll"));
-      if (shellReady && (appRoot == null ? void 0 : appRoot.dataset.xflowState) === "ready") return;
-      console.warn(`X-Flow: app shell unhealthy (state=${(appRoot == null ? void 0 : appRoot.dataset.xflowState) ?? "missing"}) \u2014 re-injecting!`);
+      if (shellReady && (appRoot == null ? void 0 : appRoot.dataset.xflowState) === "ready" && hasAppStyle) {
+        if (document.body) {
+          const allowedIds =  new Set(["xflow-app-root", "xflow-splash", "xflow-net-banner"]);
+          Array.from(document.body.children).forEach((child) => {
+            var _a, _b;
+            const tag = (_a = child.tagName) == null ? void 0 : _a.toLowerCase();
+            if (!allowedIds.has(child.id) && tag !== "xflow-confirm-dialog" && !((_b = child.classList) == null ? void 0 : _b.contains("xflow-confirm-overlay"))) {
+              child.remove();
+            }
+          });
+        }
+        return;
+      }
+      console.warn(`X-Flow: app shell unhealthy (state=${(appRoot == null ? void 0 : appRoot.dataset.xflowState) ?? "missing"}, style=${hasAppStyle}) \u2014 re-injecting!`);
       let body = document.body;
       if (!body && document.documentElement) {
         body = document.createElement("body");
@@ -8328,26 +8410,35 @@
       newRoot.id = "xflow-app-root";
       newRoot.dataset.xflowState = "recovering";
       body == null ? void 0 : body.appendChild(newRoot);
-      if (!document.querySelector('meta[name="referrer"]')) {
+      const headTarget = document.head || document.documentElement;
+      if (headTarget && !document.querySelector('meta[name="referrer"]')) {
         const mr = document.createElement("meta");
         mr.name = "referrer";
         mr.content = "no-referrer";
-        document.head.appendChild(mr);
+        headTarget.appendChild(mr);
       }
-      if (!document.querySelector('meta[http-equiv="Content-Security-Policy"]')) {
+      if (headTarget && !document.querySelector('meta[http-equiv="Content-Security-Policy"]')) {
         const csp = document.createElement("meta");
         csp.httpEquiv = "Content-Security-Policy";
         csp.content = `default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; frame-src 'none'; connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://raw.githubusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; img-src 'self' ${window.location.origin} https: data: blob:; media-src 'self' ${window.location.origin} https://video.twimg.com blob:; style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self' ${window.location.origin};`;
-        document.head.appendChild(csp);
+        headTarget.appendChild(csp);
       }
       Sandbox._instance = null;
       const freshSandbox = Sandbox.getInstance();
       _bootSandbox(freshSandbox);
     };
+    if (_isMobile) {
+      window.addEventListener("DOMContentLoaded", _verifyAndRecover, { once: true });
+      window.addEventListener("load", _verifyAndRecover, { once: true });
+      setTimeout(_verifyAndRecover, 1500);
+    }
     setTimeout(_verifyAndRecover, 3e3);
     setTimeout(_verifyAndRecover, 6e3);
     setTimeout(() => {
-      window.onerror = null;
+      try {
+        window.onerror = null;
+      } catch (_) {
+      }
     }, 1e4);
   }
 })();

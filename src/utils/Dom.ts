@@ -14,16 +14,29 @@ export function showConfirmModal(
     onConfirm: () => void,
     onCancel?: () => void
 ) {
-    ensureConfirmModalElement();
-    const dialog = document.createElement('xflow-confirm-dialog') as ConfirmModalElement;
-    const openDialog = typeof document.querySelector === 'function'
-        ? document.querySelector('dialog[open]')
+    const registered = ensureConfirmModalElement();
+    const dialog = registered
+        ? (document.createElement('xflow-confirm-dialog') as ConfirmModalElement)
         : null;
-    const mountRoot = (openDialog && (openDialog as HTMLElement).isConnected !== false)
-        ? openDialog
-        : (document.body || document.documentElement);
-    mountRoot?.appendChild(dialog);
-    dialog.open(title, message, onConfirm, onCancel);
+    if (dialog && typeof dialog.open === 'function') {
+        const openDialog = typeof document.querySelector === 'function'
+            ? document.querySelector('dialog[open]')
+            : null;
+        const mountRoot = (openDialog && (openDialog as HTMLElement).isConnected !== false)
+            ? openDialog
+            : (document.body || document.documentElement);
+        mountRoot?.appendChild(dialog);
+        dialog.open(title, message, onConfirm, onCancel);
+        return;
+    }
+
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        if (window.confirm(`${title}\n\n${message}`)) {
+            onConfirm();
+        } else {
+            onCancel?.();
+        }
+    }
 }
 
 /**

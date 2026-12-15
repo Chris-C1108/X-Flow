@@ -71,6 +71,8 @@ function createSandboxContext({
     hostname = 'truvaze.com',
     isMobile = false,
     documentElementNull = false,
+    customElementsNull = false,
+    freezeGlobals = false,
 } = {}) {
     const timers = new Set();
     let timerSeq = 1;
@@ -224,6 +226,11 @@ function createSandboxContext({
         URL,
         onerror: null,
     };
+    if (freezeGlobals) {
+        Object.defineProperty(windowMock, 'open', { value: windowMock.open, writable: false, configurable: false });
+        Object.defineProperty(windowMock, 'requestAnimationFrame', { value: windowMock.requestAnimationFrame, writable: false, configurable: false });
+        Object.defineProperty(documentMock, 'createElement', { value: documentMock.createElement, writable: false, configurable: false });
+    }
     windowMock.self = windowMock;
     if (!isIframe) windowMock.top = windowMock;
 
@@ -251,7 +258,7 @@ function createSandboxContext({
         MutationObserver: class MockMutationObserver { observe() {} disconnect() {} takeRecords() { return []; } },
         XMLHttpRequest: class MockXHR { open() {} send() {} setRequestHeader() {} },
         CSSStyleSheet: class MockCSSStyleSheet { replaceSync() {} },
-        customElements: { get() { return undefined; }, define() {} },
+        customElements: customElementsNull ? null : { get() { return undefined; }, define() {} },
         localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
         sessionStorage: (() => {
             const ss = new Map();
@@ -366,6 +373,28 @@ runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
             vm.runInContext(code, sandbox);
             if (!sandbox.window.__XFLOW_INIT__) {
                 throw new Error('移动端早期启动未设置 __XFLOW_INIT__ 标记！');
+            }
+        } finally {
+            cleanup();
+        }
+    }
+
+    // Case E: iOS Safari 隔离世界（customElements=null + 只读全局属性 + 移动端无 docEl）启动必须无异常完成
+    {
+        const { sandbox, cleanup } = createSandboxContext({
+            isIframe: false,
+            title: 'Truvaze',
+            hostname: 'truvaze.com',
+            isMobile: true,
+            documentElementNull: true,
+            customElementsNull: true,
+            freezeGlobals: true,
+        });
+        try {
+            vm.createContext(sandbox);
+            vm.runInContext(code, sandbox);
+            if (!sandbox.window.__XFLOW_INIT__) {
+                throw new Error('Safari 隔离世界加固测试未设置 __XFLOW_INIT__ 标记！');
             }
         } finally {
             cleanup();

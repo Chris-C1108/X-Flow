@@ -129,7 +129,13 @@ const confirmDialogCss = `
 }
 `;
 
-export class ConfirmModalElement extends HTMLElement {
+const BaseHTMLElement = (
+    typeof HTMLElement === 'function'
+        ? HTMLElement
+        : (class {} as unknown as typeof HTMLElement)
+);
+
+export class ConfirmModalElement extends BaseHTMLElement {
     private shadow: ShadowRoot;
     private activeKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 
@@ -148,11 +154,18 @@ export class ConfirmModalElement extends HTMLElement {
     public open(title: string, message: string, onConfirm: () => void, onCancel?: () => void) {
         this.shadow.innerHTML = '';
 
+        let attachedSheet = false;
         if (typeof CSSStyleSheet !== 'undefined' && 'adoptedStyleSheets' in this.shadow) {
-            const sheet = new CSSStyleSheet();
-            sheet.replaceSync(confirmDialogCss);
-            this.shadow.adoptedStyleSheets = [sheet];
-        } else {
+            try {
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(confirmDialogCss);
+                this.shadow.adoptedStyleSheets = [sheet];
+                attachedSheet = true;
+            } catch {
+                attachedSheet = false;
+            }
+        }
+        if (!attachedSheet) {
             const style = document.createElement('style');
             style.textContent = confirmDialogCss;
             this.shadow.appendChild(style);
@@ -240,10 +253,21 @@ export class ConfirmModalElement extends HTMLElement {
     }
 }
 
-export function ensureConfirmModalElement(): void {
-    if (typeof customElements !== 'undefined' && !customElements.get('xflow-confirm-dialog')) {
-        customElements.define('xflow-confirm-dialog', ConfirmModalElement);
+export function ensureConfirmModalElement(): boolean {
+    try {
+        if (
+            typeof customElements !== 'undefined' &&
+            customElements !== null &&
+            typeof customElements.get === 'function' &&
+            typeof customElements.define === 'function'
+        ) {
+            if (!customElements.get('xflow-confirm-dialog')) {
+                customElements.define('xflow-confirm-dialog', ConfirmModalElement);
+            }
+            return !!customElements.get('xflow-confirm-dialog');
+        }
+    } catch {
+        // Safari WebExtension isolated worlds may forbid customElements.define
     }
+    return false;
 }
-
-ensureConfirmModalElement();

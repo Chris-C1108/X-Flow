@@ -48,8 +48,12 @@ const gmRequest = <T = unknown>(options: HttpRequestOptions): Promise<HttpRespon
 export const userscriptAdapter: RuntimeAdapter = {
     env: {
         mode: 'userscript',
-        apiBase: getOrigin(),
-        isAnimeHost: Boolean((window as any).__XFLOW_IS_ANIME__ ?? window.location.hostname.includes('anime')),
+        get apiBase() {
+            return getOrigin();
+        },
+        get isAnimeHost() {
+            return Boolean((window as any).__XFLOW_IS_ANIME__ ?? window.location.hostname.includes('anime'));
+        },
     },
     http: {
         request<T = unknown>(options: HttpRequestOptions): Promise<HttpResponse<T>> {

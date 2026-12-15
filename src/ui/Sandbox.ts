@@ -152,7 +152,7 @@ export class Sandbox {
         body?.classList.add('xf-boot-body');
 
         const existingRoot = document.getElementById('xflow-app-root');
-        if (existingRoot instanceof HTMLElement) {
+        if (existingRoot && existingRoot.nodeType === 1) {
             return existingRoot;
         }
 
