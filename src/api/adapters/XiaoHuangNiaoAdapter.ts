@@ -1,6 +1,6 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
-import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
+import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup, VideoVariant } from './SiteAdapter';
 import { normalizeVideoUrl, getCanonicalVideoId } from './Helper';
 
 export class XiaoHuangNiaoAdapter implements SiteAdapter {
@@ -26,12 +26,30 @@ export class XiaoHuangNiaoAdapter implements SiteAdapter {
         ];
     }
 
-    private pickBestVideoUrl(tweet: any): { videoUrl: string; durationMs: number } {
+    private pickBestVideoUrl(tweet: any): {
+        videoUrl: string;
+        previewUrl?: string;
+        variants: VideoVariant[];
+        durationMs: number;
+    } {
+        const candidates: VideoVariant[] = [];
+        const seen = new Set<string>();
+        const pushCandidate = (rawUrl: any, bitrate?: any, width?: any, height?: any) => {
+            const url = normalizeVideoUrl(rawUrl);
+            if (!url || seen.has(url)) return;
+            seen.add(url);
+            const br = Number(bitrate || 0) || undefined;
+            const w = Number(width || 0) || undefined;
+            const h = Number(height || 0) || undefined;
+            candidates.push({ url, bitrate: br, width: w, height: h });
+        };
+
         // 1. Modern mediaUrls[] array
         const mediaUrls = Array.isArray(tweet?.mediaUrls) ? tweet.mediaUrls : [];
         const videoEntries = mediaUrls
             .filter((m: any) => m && m.url && (m.type === 'video' || String(m.url).includes('.mp4')))
             .sort((a: any, b: any) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+        videoEntries.forEach((m: any) => pushCandidate(m.url, m.bitrate, m.width, m.height));
 
         // 2. Modern extendedEntities.media[].video_info (snake_case)
         const extMedia = Array.isArray(tweet?.extendedEntities?.media) ? tweet.extendedEntities.media : [];
@@ -39,14 +57,23 @@ export class XiaoHuangNiaoAdapter implements SiteAdapter {
         const extVariants = (extWithVideo?.video_info?.variants || [])
             .filter((v: any) => v && v.url && (v.content_type === 'video/mp4' || String(v.url).includes('.mp4')))
             .sort((a: any, b: any) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+        extVariants.forEach((v: any) => pushCandidate(v.url, v.bitrate));
 
         // 3. Legacy mediaEntities[].videoInfo (camelCase)
         const legacyMedia = tweet?.mediaEntities?.[0];
         const legacyVariants = (legacyMedia?.videoInfo?.variants || [])
             .filter((v: any) => v && v.url && (v.contentType === 'video/mp4' || String(v.url).includes('.mp4')))
             .sort((a: any, b: any) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+        legacyVariants.forEach((v: any) => pushCandidate(v.url, v.bitrate));
 
-        const videoUrl = videoEntries[0]?.url || extVariants[0]?.url || legacyVariants[0]?.url || '';
+        candidates.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+        candidates.forEach((v, idx) => {
+            v.quality = idx === 0 ? 'hd' : (idx === candidates.length - 1 ? 'low' : 'sd');
+        });
+
+        const videoUrl = candidates[0]?.url || '';
+        const lowest = candidates.length > 1 ? candidates[candidates.length - 1].url : '';
+        const previewUrl = lowest && lowest !== videoUrl ? lowest : undefined;
         const durationMs = Number(
             extWithVideo?.video_info?.duration_millis ||
             videoEntries[0]?.duration ||
@@ -54,7 +81,7 @@ export class XiaoHuangNiaoAdapter implements SiteAdapter {
             0
         );
 
-        return { videoUrl, durationMs };
+        return { videoUrl, previewUrl, variants: candidates, durationMs };
     }
 
     async fetchList(params: FetchParams, _isAnime: boolean): Promise<FetchListResult> {
@@ -106,7 +133,7 @@ export class XiaoHuangNiaoAdapter implements SiteAdapter {
             rawTweets.forEach((t: any) => {
                 if (t.isPinned && pageNum > 1) return;
 
-                const { videoUrl, durationMs } = this.pickBestVideoUrl(t);
+                const { videoUrl, previewUrl, variants, durationMs } = this.pickBestVideoUrl(t);
                 if (!videoUrl) return;
 
                 const extMedia = t.extendedEntities?.media?.[0];
@@ -119,8 +146,15 @@ export class XiaoHuangNiaoAdapter implements SiteAdapter {
                     ''
                 );
 
+                const ar = extMedia?.video_info?.aspect_ratio;
+                const aspectRatio =
+                    Array.isArray(ar) && Number(ar[0]) > 0 && Number(ar[1]) > 0
+                        ? Number(ar[0]) / Number(ar[1])
+                        : undefined;
+
                 const author = t.author?.userName || 'unknown';
                 const authorDisplayName = t.author?.name || author;
+                const authorAvatar = normalizeVideoUrl(t.author?.profilePicture || '') || undefined;
                 const duration = durationMs > 0 ? Math.round(durationMs / 1000) : 0;
                 const normVideoUrl = normalizeVideoUrl(videoUrl);
                 const tweetIdStr = String(t.tweetId || t.id);
@@ -132,10 +166,15 @@ export class XiaoHuangNiaoAdapter implements SiteAdapter {
                     title: t.text || `小黄鸟视频 ${tweetIdStr}`,
                     tweet_account: author,
                     authorDisplayName,
+                    authorAvatar,
                     favorite: Number(t.likeCount || 0),
                     pv: Number(t.viewCount || 0),
                     duration,
                     url: normVideoUrl,
+                    previewUrl,
+                    variants: variants.length > 0 ? variants : undefined,
+                    publishedAt: t.tweetCreatedAt || undefined,
+                    aspectRatio,
                     isDetailsLoaded: true,
                     originalUrl: `https://x.com/${author}/status/${tweetIdStr}`
                 });

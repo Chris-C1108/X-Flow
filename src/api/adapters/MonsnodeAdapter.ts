@@ -87,7 +87,11 @@ export class MonsnodeAdapter implements SiteAdapter {
 
                 const userLink = card.querySelector('.user a');
                 const author = userLink?.textContent?.trim()?.replace(/^@/, '') || 'unknown';
-                const title = `@${author} 的 Monsnode 视频`;
+                const rawAlt = img?.getAttribute('alt') || '';
+                const cleanedAlt = rawAlt.replace(/https?:\/\/t\.co\/\S+/gi, '').replace(/\s+/g, ' ').trim();
+                const title = cleanedAlt
+                    ? (cleanedAlt.length > 120 ? cleanedAlt.slice(0, 120) + '...' : cleanedAlt)
+                    : `@${author} 的 Monsnode 视频`;
 
                 const cardId = card.getAttribute('id') || vId;
 

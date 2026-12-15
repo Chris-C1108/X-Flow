@@ -24,6 +24,10 @@ export class NextApiAdapter implements SiteAdapter {
         return hostname.includes('twikeep.com') || hostname.includes('twiidol.com');
     }
 
+    getSiteKey(hostname: string = window.location.hostname): string {
+        return hostname.includes('twiidol.com') ? 'twiidol' : 'twikeep';
+    }
+
     getFilterGroups(_isAnime: boolean): FilterGroup[] {
         const isIdol = window.location.hostname.includes('twiidol.com');
         return [
@@ -70,6 +74,11 @@ export class NextApiAdapter implements SiteAdapter {
             const hasCount = item.count !== undefined && item.count !== null;
             const countVal = hasCount ? Math.round(Number(item.count || 0)) : 0;
 
+            const publishedAt =
+                item.createdAt ||
+                item.updatedAt ||
+                (typeof item.ts === 'number' ? new Date(item.ts).toISOString() : undefined);
+
             return {
                 id: canonicalId,
                 url_cd: tweetId,
@@ -77,10 +86,12 @@ export class NextApiAdapter implements SiteAdapter {
                 title: item.userDisplayName ? `${item.userDisplayName} (@${username})` : `@${username} 的视频`,
                 tweet_account: username,
                 authorDisplayName: item.userDisplayName || undefined,
+                authorId: item.userId ? String(item.userId) : undefined,
                 favorite: countVal,
                 pv: hasCount ? countVal * 10 : 0,
                 duration: 0,
                 url: normUrl,
+                publishedAt,
                 isDetailsLoaded: !!normUrl,
                 originalUrl:
                     username !== 'unknown'

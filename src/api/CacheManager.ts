@@ -1,4 +1,5 @@
 import { log } from '../utils/Logger';
+import type { UnifiedVideoItem } from './adapters/SiteAdapter';
 
 export interface QueryState {
     isAnimeOnly: boolean;
@@ -10,7 +11,7 @@ export interface QueryState {
 }
 
 export interface CacheEntry {
-    items: any[];
+    items: UnifiedVideoItem[];
     nextCursor: string;
     hasMore: boolean;
     updatedAt: number;

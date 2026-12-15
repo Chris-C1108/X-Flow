@@ -1,8 +1,9 @@
 import { sanitizeHttpUrl } from '../utils/Format';
+import type { UnifiedVideoItem } from '../api/adapters/SiteAdapter';
 
 export interface CardPreviewHost {
-    getItem: (index: number) => any | null;
-    loadDetails: (item: any) => Promise<any>;
+    getItem: (index: number) => UnifiedVideoItem | null;
+    loadDetails: (item: UnifiedVideoItem) => Promise<UnifiedVideoItem>;
     onOpenPlayer: (index: number, startTime: number) => void;
 }
 
@@ -25,8 +26,8 @@ export class CardPreview {
     }
 
     public async playNo1AutoVideo(
-        item: any | null,
-        loadDetails: (item: any) => Promise<any>
+        item: UnifiedVideoItem | null,
+        loadDetails: (item: UnifiedVideoItem) => Promise<UnifiedVideoItem>
     ): Promise<void> {
         const grid = document.getElementById('grid-container');
         if (!grid) return;
@@ -151,15 +152,17 @@ export class CardPreview {
 
     private async attachPreviewVideo(
         card: HTMLElement,
-        item: any,
-        loadDetails: (item: any) => Promise<any>,
+        item: UnifiedVideoItem,
+        loadDetails: (item: UnifiedVideoItem) => Promise<UnifiedVideoItem>,
         cardClasses: string[],
         videoClass: string
     ): Promise<void> {
         this.hoverCard = card;
         card.classList.add(...cardClasses);
 
-        let videoUrl = sanitizeHttpUrl(item.url || card.dataset.videoUrl || '');
+        const rawPreview = item.previewUrl || '';
+        const isVideoPreview = rawPreview && !/\.(?:jpe?g|png|webp|gif|avif)(?:$|\?)/i.test(rawPreview);
+        let videoUrl = sanitizeHttpUrl((isVideoPreview ? rawPreview : '') || item.url || card.dataset.videoUrl || '');
         if (!videoUrl) {
             try {
                 const resolved = await loadDetails(item);

@@ -1,10 +1,12 @@
-import { fetchComments, postComment } from '../api/CommentService';
+import { AdapterComment, UnifiedVideoItem } from '../api/adapters/SiteAdapter';
 import { escapeHtml, formatCount } from '../utils/Format';
 import { t } from '../utils/i18n';
 
 export interface CommentDrawerHost {
     uiLayer: HTMLElement;
-    getCurrentItem: () => any | null;
+    getCurrentItem: () => UnifiedVideoItem | null;
+    fetchComments: (item: UnifiedVideoItem) => Promise<AdapterComment[]>;
+    postComment: (item: UnifiedVideoItem, message: string) => Promise<boolean>;
     onBeforeOpen?: () => void;
 }
 
@@ -113,10 +115,10 @@ export class CommentDrawer {
         return !!this.panel?.classList.contains('active');
     }
 
-    public updateCountBadge(item: any): void {
+    public updateCountBadge(item: UnifiedVideoItem | null): void {
         const commentCountTxt = this.host.uiLayer.querySelector('#tm-comment-count');
         if (!commentCountTxt) return;
-        const count = item?.commentCount || (item?._count && item._count.comments) || item?.comments || 0;
+        const count = item?.commentCount || 0;
         commentCountTxt.textContent = count > 0 ? formatCount(count) : t('commentsTitle');
     }
 
@@ -131,12 +133,12 @@ export class CommentDrawer {
 
     public async loadComments(): Promise<void> {
         const item = this.host.getCurrentItem();
-        if (!this.listEl || !item || !item.url_cd) return;
+        if (!this.listEl || !item || !(item.url_cd || item.id)) return;
 
         this.listEl.innerHTML = '<div class="tm-comment-loading"><div class="spinner"></div></div>';
 
         try {
-            const comments = await fetchComments(item.url_cd);
+            const comments = await this.host.fetchComments(item);
             if (!comments || comments.length === 0) {
                 this.listEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t('noCommentsYet'))}</div>`;
                 return;
@@ -159,14 +161,14 @@ export class CommentDrawer {
         if (!msg) return;
 
         const item = this.host.getCurrentItem();
-        if (!item || !item.url_cd) return;
+        if (!item || !(item.url_cd || item.id)) return;
 
         this.sendBtn.disabled = true;
         const originalText = this.sendBtn.textContent;
         this.sendBtn.textContent = '...';
 
         try {
-            const success = await postComment(item.url_cd, msg);
+            const success = await this.host.postComment(item, msg);
             if (success) {
                 this.inputEl.value = '';
                 const newCommentHtml = `<div class="tm-comment-item tm-comment-item--new">
@@ -182,7 +184,7 @@ export class CommentDrawer {
                     const countText = countEl.textContent === t('commentsTitle') ? '0' : countEl.textContent;
                     const count = (parseInt(countText || '0', 10) || 0) + 1;
                     countEl.textContent = formatCount(count);
-                    item.commentCount = (item.commentCount || (item._count && item._count.comments) || item.comments || 0) + 1;
+                    item.commentCount = (item.commentCount || 0) + 1;
                 }
             } else {
                 alert(t('commentPostFailed'));

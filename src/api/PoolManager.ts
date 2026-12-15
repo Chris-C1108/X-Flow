@@ -1,10 +1,17 @@
 import { ApiClient, FetchParams } from './ApiClient';
-import { CacheManager, QueryState, CacheEntry } from './CacheManager';
+import { CacheManager, QueryState } from './CacheManager';
 import { log } from '../utils/Logger';
 import { getRuntimeAdapter } from '../runtime';
 import type { RuntimeAdapter } from '../runtime/adapter';
 import { AdapterManager } from './adapters/AdapterManager';
 import { getCanonicalVideoId } from './adapters/Helper';
+import type {
+    UnifiedVideoItem,
+    FilterGroup,
+    AdapterCapabilities,
+    AdapterComment,
+    FetchListResult,
+} from './adapters/SiteAdapter';
 
 export interface LoadResult {
     fromCache: boolean;
@@ -21,11 +28,11 @@ export interface LoadResult {
 export class PoolManager {
     private api: ApiClient;
     private cache: CacheManager;
-    private dataPool: any[] = [];
+    private dataPool: UnifiedVideoItem[] = [];
     private isLoading: boolean = false;
     private hasMore: boolean = true;
-    private listeners: ((items: any[]) => void)[] = [];
-    private detailListeners: ((item: any) => void)[] = [];
+    private listeners: ((items: UnifiedVideoItem[]) => void)[] = [];
+    private detailListeners: ((item: UnifiedVideoItem) => void)[] = [];
     private activeRequestId: number = 0;
     private preloadInFlight = new Set<string>();
     private readonly runtime: RuntimeAdapter;
@@ -88,7 +95,7 @@ export class PoolManager {
     /**
      * 加载下一页数据（分页续取）
      */
-    public async fetchNextPage(): Promise<any[]> {
+    public async fetchNextPage(): Promise<UnifiedVideoItem[]> {
         if (this.isLoading || !this.hasMore) return [];
         const requestId = this.activeRequestId; // Use current request scope
         return this.fetchPageInternal(requestId);
@@ -97,7 +104,7 @@ export class PoolManager {
     /**
      * 内部 fetch 实现，带请求 ID 防竞态
      */
-    private async fetchPageInternal(requestId: number): Promise<any[]> {
+    private async fetchPageInternal(requestId: number): Promise<UnifiedVideoItem[]> {
         if (this.isLoading) return [];
         this.isLoading = true;
 
@@ -198,43 +205,18 @@ export class PoolManager {
     }
 
     /**
-     * 解析详情 HTML 提取视频资源，作者及标题
-     */
-    private parseDetailHtml(html: string): {
-        title?: string;
-        tweetAccount?: string;
-        videoPath?: string;
-        originalUrl?: string;
-        duration?: number;
-    } {
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        
-        const videoLinkEl = doc.getElementById('video-link');
-        const videoPath = videoLinkEl?.getAttribute('href') || '';
-
-        const authorEl = doc.getElementById('author-handle');
-        const authorText = authorEl?.querySelector('span')?.textContent?.trim() || '';
-        const tweetAccount = authorText.replace(/^@/, '');
-
-        const titleEl = doc.querySelector('.mt-4 p.text-gray-200');
-        const title = titleEl?.textContent?.trim() || '';
-
-        return { title, tweetAccount, videoPath };
-    }
-
-    /**
      * 延迟加载视频详情（推特账号，标题，最终视频流地址）
      */
-    public async loadDetails(item: any): Promise<any> {
+    public async loadDetails(item: UnifiedVideoItem): Promise<UnifiedVideoItem> {
         if (!item || item.isDetailsLoaded) return item;
 
         try {
             const lookupId = item.url_cd || item.id;
             log(`PoolManager: Loading details for post ${lookupId}`);
             const html = await this.api.fetchDetailHtml(lookupId);
-            
+
             const adapter = AdapterManager.getInstance().getActiveAdapter();
-            const parsed = adapter.parseDetailHtml ? adapter.parseDetailHtml(html) : this.parseDetailHtml(html);
+            const parsed = adapter.parseDetailHtml ? adapter.parseDetailHtml(html) : {};
 
             if (parsed.tweetAccount && parsed.tweetAccount !== 'unknown' && parsed.tweetAccount !== 'loading') {
                 item.tweet_account = parsed.tweetAccount;
@@ -254,7 +236,13 @@ export class PoolManager {
             if (typeof parsed.duration === 'number' && parsed.duration > 0) {
                 item.duration = Math.round(parsed.duration);
             }
-            
+            if (Array.isArray(parsed.tags) && parsed.tags.length > 0) {
+                item.tags = parsed.tags;
+            }
+            if (parsed.authorAvatar) {
+                item.authorAvatar = parsed.authorAvatar;
+            }
+
             const videoPath = parsed.videoPath || '';
             if (videoPath) {
                 log(`PoolManager: Resolving video URL for ${videoPath}`);
@@ -276,6 +264,34 @@ export class PoolManager {
         return item;
     }
 
+    public getFilterGroups(): FilterGroup[] {
+        return this.api.getFilterGroups();
+    }
+
+    public getCapabilities(): Required<AdapterCapabilities> {
+        return this.api.getCapabilities();
+    }
+
+    public getSiteKey(): string {
+        return this.api.getSiteKey();
+    }
+
+    public async fetchAuthorVideos(username: string, cursor?: string, authorId?: string): Promise<FetchListResult> {
+        return this.api.fetchAuthorVideos(username, cursor, authorId);
+    }
+
+    public async fetchSimilarVideos(item: UnifiedVideoItem): Promise<UnifiedVideoItem[]> {
+        return this.api.fetchSimilarVideos(item);
+    }
+
+    public async fetchComments(item: UnifiedVideoItem): Promise<AdapterComment[]> {
+        return this.api.fetchComments(item);
+    }
+
+    public async postComment(item: UnifiedVideoItem, message: string): Promise<boolean> {
+        return this.api.postComment(item, message);
+    }
+
     /**
      * 检查指定组合是否有新鲜缓存
      */
@@ -288,17 +304,17 @@ export class PoolManager {
      * 从缓存层读取指定查询的数据（不影响当前 dataPool）。
      * 用于 Hero Carousel 等场景，与 TikTokMode 共享已缓冲视频数据。
      */
-    public getCachedItems(params: Partial<QueryState>): any[] {
+    public getCachedItems(params: Partial<QueryState>): UnifiedVideoItem[] {
         const query = { ...this.currentQuery, ...params };
         const entry = this.cache.get(query);
         return entry?.items || [];
     }
 
-    public onDataAdded(cb: (items: any[]) => void) {
+    public onDataAdded(cb: (items: UnifiedVideoItem[]) => void) {
         this.listeners.push(cb);
     }
 
-    public onDetailLoaded(cb: (item: any) => void) {
+    public onDetailLoaded(cb: (item: UnifiedVideoItem) => void) {
         this.detailListeners.push(cb);
     }
 
@@ -310,7 +326,7 @@ export class PoolManager {
         return this.hasMore;
     }
 
-    public getDataPool() {
+    public getDataPool(): UnifiedVideoItem[] {
         return this.customDataPool || this.dataPool;
     }
 
@@ -323,9 +339,9 @@ export class PoolManager {
     }
 
     // ── Custom Data Pool (for bookmarks / author videos) ──────────
-    private customDataPool: any[] | null = null;
+    private customDataPool: UnifiedVideoItem[] | null = null;
 
-    public setCustomDataPool(list: any[]) {
+    public setCustomDataPool(list: UnifiedVideoItem[]) {
         this.customDataPool = list;
     }
 
@@ -333,11 +349,11 @@ export class PoolManager {
         this.customDataPool = null;
     }
 
-    public getRawDataPool() {
+    public getRawDataPool(): UnifiedVideoItem[] {
         return this.dataPool;
     }
 
-    public getCustomDataPool() {
+    public getCustomDataPool(): UnifiedVideoItem[] | null {
         return this.customDataPool;
     }
 
@@ -361,7 +377,7 @@ export class PoolManager {
         const pool = this.getDataPool();
 
         // 收集需要预加载详情的视频
-        const itemsToPrefetch: any[] = [];
+        const itemsToPrefetch: UnifiedVideoItem[] = [];
         for (let offset = 1; offset <= count; offset++) {
             const idx = currentIndex + offset;
             if (idx >= pool.length) break;

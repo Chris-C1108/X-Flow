@@ -1,6 +1,6 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
-import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
+import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup, AdapterCapabilities } from './SiteAdapter';
 import { normalizeVideoUrl, getCanonicalVideoId } from './Helper';
 
 interface UraakaVideoEntry {
@@ -48,6 +48,10 @@ interface UraakaTweet {
 export class UraakaTimesAdapter implements SiteAdapter {
     id = 'uraaka-times';
     name = '裏垢タイムズ (REST API)';
+    readonly capabilities: AdapterCapabilities = {
+        authorVideos: true,
+        similarVideos: true,
+    };
 
     private static readonly RANKING_PERIODS = new Set(['daily', 'weekly', 'monthly', 'all']);
 
@@ -113,6 +117,13 @@ export class UraakaTimesAdapter implements SiteAdapter {
             const canonicalId = normVideoUrl
                 ? getCanonicalVideoId({ id: tweetIdStr, url: normVideoUrl })
                 : tweetIdStr;
+            const previewUrl =
+                directVid?.video_link_low && directVid.video_link_low.includes('video.twimg.com')
+                    ? normalizeVideoUrl(directVid.video_link_low)
+                    : undefined;
+            const tags = (item.tags || [])
+                .map(t => t.tag_name?.trim())
+                .filter((x): x is string => Boolean(x));
 
             posts.push({
                 id: canonicalId,
@@ -121,10 +132,14 @@ export class UraakaTimesAdapter implements SiteAdapter {
                 title,
                 tweet_account: handle,
                 authorDisplayName: item.user?.twitter_name,
+                authorAvatar: normalizeVideoUrl(item.user?.user_thumbnail) || undefined,
                 favorite: Number(item.favorite || 0),
                 pv: Number(item.views || 0),
                 duration: Math.round(Number(directVid?.duration || 0)),
                 url: normVideoUrl,
+                previewUrl: previewUrl && previewUrl !== normVideoUrl ? previewUrl : undefined,
+                tags: tags.length > 0 ? tags : undefined,
+                publishedAt: item.tweet_time || undefined,
                 isDetailsLoaded: Boolean(normVideoUrl),
                 originalUrl: isNumericId
                     ? `https://x.com/${handle}/status/${tweetIdStr}`
@@ -279,5 +294,30 @@ export class UraakaTimesAdapter implements SiteAdapter {
         }
 
         return { posts: [], nextCursor: '', hasMore: false };
+    }
+
+    async fetchSimilarVideos(item: UnifiedVideoItem): Promise<UnifiedVideoItem[]> {
+        const id = item.url_cd || item.id;
+        if (!id) return [];
+
+        const runtime = getRuntimeAdapter();
+        const origin = window.location.origin;
+
+        try {
+            const res = await runtime.http.request<UraakaTweet[]>({
+                method: 'GET',
+                url: `${origin}/api/tweets/${encodeURIComponent(id)}/similar?limit=20`,
+                headers: { Accept: 'application/json' },
+                responseType: 'json',
+                timeoutMs: 8000,
+            });
+            if (res.status >= 200 && res.status < 300) {
+                const rawItems: UraakaTweet[] = Array.isArray(res.data) ? res.data : [];
+                return this.mapTweetList(rawItems);
+            }
+        } catch {
+            // Return empty on failure
+        }
+        return [];
     }
 }

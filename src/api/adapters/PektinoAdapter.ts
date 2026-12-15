@@ -1,11 +1,16 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
-import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
+import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup, AdapterCapabilities, AdapterComment } from './SiteAdapter';
 import { normalizeVideoUrl, getCanonicalVideoId } from './Helper';
+import { fetchComments as fetchSiteComments, postComment as postSiteComment } from '../CommentService';
 
 export class PektinoAdapter implements SiteAdapter {
     id = 'pektino';
     name = 'Pektino (Next.js API)';
+    readonly capabilities: AdapterCapabilities = {
+        comments: true,
+        animeChannel: true,
+    };
 
     private static readonly RANGE_MAP: Record<string, string> = {
         daily: '',
@@ -13,7 +18,8 @@ export class PektinoAdapter implements SiteAdapter {
         monthly: 'monthly',
         all: 'all',
         trending: 'trending',
-        treasure: 'treasure'
+        treasure: 'treasure',
+        random: 'random'
     };
 
     matches(hostname: string): boolean {
@@ -21,6 +27,10 @@ export class PektinoAdapter implements SiteAdapter {
                hostname.includes('x-ero-anime.com') ||
                hostname.includes('truvaze.com') ||
                hostname.includes('twitter-ero-video-ranking.com');
+    }
+
+    getSiteKey(): string {
+        return 'pektino';
     }
 
     getFilterGroups(isAnime: boolean): FilterGroup[] {
@@ -35,7 +45,8 @@ export class PektinoAdapter implements SiteAdapter {
                     { id: 'monthly', label: '月榜', en: 'Monthly' },
                     { id: 'all', label: '总榜', en: 'All Time' },
                     { id: 'trending', label: '热门趋势', en: 'Trending' },
-                    { id: 'treasure', label: '宝藏视频', en: 'Hidden Gems' }
+                    { id: 'treasure', label: '宝藏视频', en: 'Hidden Gems' },
+                    { id: 'random', label: '随机发现', en: 'Random' }
                 ]
             },
             {
@@ -123,6 +134,8 @@ export class PektinoAdapter implements SiteAdapter {
                     favorite: Math.round(Number(item.favorite || 0)),
                     pv: Math.round(Number(item.pv || 0)),
                     duration: Math.round(Number(item.time || 0)),
+                    commentCount: Math.round(Number(item.commentCount ?? item._count?.comments ?? 0)),
+                    publishedAt: item.posted_at || item.created_at || undefined,
                     url: normUrl,
                     isDetailsLoaded: !!item.url, // Instant play since CDN URL is in response
                     originalUrl: item.tweet_url || `https://x.com/i/status/${urlCd}`
@@ -139,7 +152,17 @@ export class PektinoAdapter implements SiteAdapter {
         throw new Error(`Pektino API Error: ${res.status}`);
     }
 
-    async fetchAuthorVideos(username: string, cursor?: string): Promise<FetchListResult> {
+    async fetchAuthorVideos(_username: string, _cursor?: string): Promise<FetchListResult> {
         return { posts: [], nextCursor: '', hasMore: false };
+    }
+
+    async fetchComments(item: UnifiedVideoItem): Promise<AdapterComment[]> {
+        if (!item?.url_cd) return [];
+        return fetchSiteComments(item.url_cd);
+    }
+
+    async postComment(item: UnifiedVideoItem, message: string): Promise<boolean> {
+        if (!item?.url_cd) return false;
+        return postSiteComment(item.url_cd, message);
     }
 }

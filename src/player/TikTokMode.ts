@@ -5,7 +5,7 @@ import { AuthorPanel } from './AuthorPanel';
 import { PoolManager } from '../api/PoolManager';
 import { escapeHtml, sanitizeHttpUrl, sanitizeCssUrl } from '../utils/Format';
 import { loadJSON, loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
-import { AdapterManager } from '../api/adapters/AdapterManager';
+import { UnifiedVideoItem } from '../api/adapters/SiteAdapter';
 import { t } from '../utils/i18n';
 import { openExternalTab } from '../utils/Dom';
 import { ProgressManager } from '../engine/ProgressManager';
@@ -31,9 +31,10 @@ export class TikTokMode {
     private onLibraryClickCallback: (() => void) | null = null;
     private titleText: HTMLElement;
     private authorText: HTMLElement;
+    private tagsEl: HTMLElement | null = null;
     private pendingStartTime: number = 0;
     private hasBackup: boolean = false;
-    private backupCustomPool: any[] | null = null;
+    private backupCustomPool: UnifiedVideoItem[] | null = null;
     private backupIndex: number = 0;
 
     constructor(pool: PoolManager) {
@@ -63,6 +64,7 @@ export class TikTokMode {
 
         this.titleText = this.uiLayer.querySelector('#tm-title') as HTMLElement;
         this.authorText = this.uiLayer.querySelector('#tm-author-name') as HTMLElement;
+        this.tagsEl = this.uiLayer.querySelector('#tm-tags') as HTMLElement | null;
 
         this.controls = new PlaybackControls({
             modal: this.modal,
@@ -85,6 +87,8 @@ export class TikTokMode {
         this.commentDrawer = new CommentDrawer({
             uiLayer: this.uiLayer,
             getCurrentItem: () => this.pool.getDataPool()[this.currentIndex] ?? null,
+            fetchComments: (item) => this.pool.fetchComments(item),
+            postComment: (item, message) => this.pool.postComment(item, message),
             onBeforeOpen: () => this.authorPanel.close(),
         });
 
@@ -92,10 +96,8 @@ export class TikTokMode {
             uiLayer: this.uiLayer,
             getPoolItems: () => this.pool.getDataPool(),
             getCurrentItem: () => this.pool.getDataPool()[this.currentIndex] ?? null,
-            loadAuthorVideos: async (username) => {
-                const adapter = AdapterManager.getInstance().getActiveAdapter();
-                return adapter.fetchAuthorVideos ? adapter.fetchAuthorVideos(username) : null;
-            },
+            loadAuthorVideos: (username, authorId) => this.pool.fetchAuthorVideos(username, undefined, authorId),
+            loadSimilarVideos: (item) => this.pool.fetchSimilarVideos(item),
             onBeforeOpen: () => this.commentDrawer.close(),
             onSelectVideo: (videos, clickedIndex) => {
                 if (!this.hasBackup) {
@@ -213,7 +215,7 @@ export class TikTokMode {
                 `<button type="button" class="tm-speed-option${r === 1 ? ' active' : ''}" data-rate="${r}">${r}×</button>`
             ).join('')}</div>
             <div class="tm-center-icon" id="tm-center-icon"><svg id="tm-center-svg" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
-            <div class="tm-info"><div class="tm-author-name" id="tm-author-name"></div><h2 class="tm-title" id="tm-title"></h2></div>
+            <div class="tm-info"><div class="tm-author-name" id="tm-author-name"></div><h2 class="tm-title" id="tm-title"></h2><div class="tm-tags is-hidden" id="tm-tags"></div></div>
             <div class="tm-volume-wrap" id="tm-volume-wrap">
                 <button type="button" class="tm-vol-btn" id="tm-vol-btn" aria-label="Toggle mute"><svg id="tm-vol-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg></button>
                 <div class="tm-vol-slider-wrap"><div class="tm-vol-fill" id="tm-vol-fill"></div></div>
@@ -224,6 +226,7 @@ export class TikTokMode {
             </div>
             <div class="tm-actions" id="tm-actions" role="group" aria-label="Video actions">
                 <button type="button" class="tm-action author" id="tm-author-btn" aria-label="Author" tabindex="0"><div class="icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></div><span class="txt">${escapeHtml(t('actionProfile'))}</span></button>
+                <button type="button" class="tm-action comment${this.pool.getCapabilities().comments ? '' : ' is-hidden'}" id="tm-comment-btn" aria-label="Comments" tabindex="0"><div class="icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg></div><span class="txt" id="tm-comment-count">${escapeHtml(t('commentsTitle'))}</span></button>
                 <button type="button" class="tm-action bookmark" id="tm-bookmark-btn" aria-label="Bookmark" tabindex="0"><div class="icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg></div><span class="txt">${escapeHtml(t('actionBookmark'))}</span></button>
                 <button type="button" class="tm-action download" id="tm-download-btn" aria-label="Download" tabindex="0"><div class="icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></div><span class="txt">${escapeHtml(t('actionDownload'))}</span></button>
                 <button type="button" class="tm-action library" id="tm-library-btn" aria-label="My Library" tabindex="0"><div class="icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg></div><span class="txt">${escapeHtml(t('myBookmarks'))}</span></button>
@@ -249,8 +252,7 @@ export class TikTokMode {
                 bookmarkBtn.classList.remove('active');
             } else {
                 this.bookmarks.add(id);
-                const activeAdapter = AdapterManager.getInstance().getActiveAdapter();
-                const currentSiteKey = activeAdapter ? activeAdapter.constructor.name.replace('Adapter', '').toLowerCase() : '';
+                const currentSiteKey = item.siteKey || this.pool.getSiteKey();
                 this.bookmarksList.push({
                     bookmarkTime: Date.now(),
                     authorId: item.tweet_account || '',
@@ -434,6 +436,8 @@ export class TikTokMode {
         const item = this.pool.getDataPool()[this.currentIndex];
         const bookmarkBtn = this.uiLayer?.querySelector('#tm-bookmark-btn');
         if (bookmarkBtn && item) bookmarkBtn.classList.toggle('active', this.bookmarks.has(String(item.id)));
+        const commentBtn = this.uiLayer?.querySelector('#tm-comment-btn');
+        if (commentBtn) commentBtn.classList.toggle('is-hidden', !this.pool.getCapabilities().comments);
     }
 
     private playCurrent(): void {
@@ -446,6 +450,17 @@ export class TikTokMode {
         if (this.authorText) this.authorText.textContent = cleanName;
         this.titleText.textContent = item.isDetailsLoaded ? (item.title || '') : t('loadingText');
         this.titleText.style.display = item.title ? '' : 'none';
+
+        if (this.tagsEl) {
+            const tags = Array.isArray(item.tags) ? item.tags.filter(Boolean).slice(0, 3) : [];
+            if (tags.length > 0) {
+                this.tagsEl.innerHTML = tags.map(tag => `<span class="tm-tag-pill">#${escapeHtml(tag)}</span>`).join('');
+                this.tagsEl.classList.remove('is-hidden');
+            } else {
+                this.tagsEl.innerHTML = '';
+                this.tagsEl.classList.add('is-hidden');
+            }
+        }
 
         this.updateCountUI();
         this.updateActionButtons();

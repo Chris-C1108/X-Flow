@@ -1,4 +1,5 @@
-import { SiteAdapter } from './SiteAdapter';
+import { SiteAdapter, AdapterCapabilities } from './SiteAdapter';
+import { resolveSiteKey } from './SiteRegistry';
 import { TwiHubAdapter } from './TwiHubAdapter';
 import { PektinoAdapter } from './PektinoAdapter';
 import { NextApiAdapter } from './NextApiAdapter';
@@ -49,5 +50,20 @@ export class AdapterManager {
 
     public getActiveAdapter(): SiteAdapter {
         return this.activeAdapter;
+    }
+
+    public getActiveSiteKey(): string {
+        const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+        return this.activeAdapter.getSiteKey?.(hostname) || resolveSiteKey(hostname, this.activeAdapter.id);
+    }
+
+    public getActiveCapabilities(): Required<AdapterCapabilities> {
+        const cap = this.activeAdapter.capabilities || {};
+        return {
+            comments: !!cap.comments,
+            authorVideos: !!cap.authorVideos,
+            similarVideos: !!cap.similarVideos,
+            animeChannel: !!cap.animeChannel,
+        };
     }
 }

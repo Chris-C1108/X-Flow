@@ -262,6 +262,30 @@
     word-break: break-all;
 }
 
+.tm-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.tm-tag-pill {
+    font-size: 12px;
+    line-height: 1.2;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.88);
+    background: rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    padding: 3px 8px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .tm-actions {
     position: absolute;
     right: 12px;
@@ -374,10 +398,6 @@
 
 .tm-action.comment:hover .icon {
     background: rgba(160, 160, 255, 0.2);
-}
-
-#tm-comment-btn {
-    display: none !important;
 }
 
 .tm-volume-wrap {

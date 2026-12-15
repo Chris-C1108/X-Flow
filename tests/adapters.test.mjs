@@ -226,12 +226,23 @@ function matchesSelectorChain(el, chain, rootBoundary) {
     if (chain.length === 0) return false;
     if (!matchesSimple(el, chain[chain.length - 1])) return false;
     let cur = el.parent;
-    for (let i = chain.length - 2; i >= 0; i--) {
+    let i = chain.length - 2;
+    while (i >= 0) {
+        if (chain[i] === '>') {
+            i--;
+            if (i < 0 || !cur || cur === rootBoundary || !matchesSimple(cur, chain[i])) {
+                return false;
+            }
+            cur = cur.parent;
+            i--;
+            continue;
+        }
         while (cur && cur !== rootBoundary && !matchesSimple(cur, chain[i])) {
             cur = cur.parent;
         }
         if (!cur || cur === rootBoundary) return false;
         cur = cur.parent;
+        i--;
     }
     return true;
 }
@@ -306,6 +317,7 @@ const runtimeShimPlugin = {
 
 const entrySource = `
 export * as Helper from './src/api/adapters/Helper.ts';
+export * as SiteRegistry from './src/api/adapters/SiteRegistry.ts';
 export { AdapterManager } from './src/api/adapters/AdapterManager.ts';
 export { PoolManager } from './src/api/PoolManager.ts';
 export { TwidougaAdapter } from './src/api/adapters/TwidougaAdapter.ts';
@@ -426,8 +438,35 @@ function createTestEnv(origin, handler) {
                         url: 'https://x.com/vjhyyu/status/2132337032890585319',
                         image: 'https://pbs.twimg.com/ext_tw_video_thumb/2131778098681290752/pu/img/mXqz7HEnynurjwBF.jpg',
                         video: 'https://video.twimg.com/ext_tw_video/2131778098681290752/pu/vid/avc1/584x1276/xyzXnt_dp2RphR2n.mp4?tag=12',
+                        video_lq: 'https://video.twimg.com/ext_tw_video/2131778098681290752/pu/vid/avc1/320x700/low.mp4',
+                        video2: 'https://video.twimg.com/ext_tw_video/2131778098681290752/pu/vid/avc1/584x1276/part2.mp4',
+                        image2: 'https://pbs.twimg.com/part2.jpg',
+                        userid: '777888',
+                        date: '2026-04-01T12:00:00Z',
+                        hashtag: '#巨乳 #素人',
+                        actress_name: 'ModelA',
+                        hinban: 'ABC-123',
+                        image_w: 584,
+                        image_h: 1276,
                     },
                 ],
+            };
+        }
+        if (opts.url.endsWith('/jp/genre.php?g=kyonyu')) {
+            return {
+                status: 200,
+                text: `
+                    <div class="rank-item" data-id="77" data-userid="u_77"
+                         data-video="https://video.twimg.com/amplify_video/77/vid/avc1/720x1280/main.mp4"
+                         data-video-lq="https://video.twimg.com/amplify_video/77/vid/avc1/320x568/lq.mp4"
+                         data-video2="https://video.twimg.com/amplify_video/77/vid/avc1/720x1280/seg2.mp4"
+                         data-image2="https://pbs.twimg.com/seg2.jpg"
+                         data-image="https://pbs.twimg.com/77.jpg"
+                         data-url="https://x.com/genre_user/status/7777">
+                        <div class="rank-badge">第1位</div>
+                    </div>
+                `,
+                data: '',
             };
         }
         if (opts.url.endsWith('/jp/ranking_t1.php')) {
@@ -467,7 +506,21 @@ function createTestEnv(origin, handler) {
     const p2 = await adapter.fetchList({ range: 'realtime', cursor: p1.nextCursor }, false);
     assert.equal(p2.posts.length, 1);
     assert.equal(p2.posts[0].tweet_account, 'vjhyyu');
+    assert.equal(p2.posts[0].previewUrl, 'https://video.twimg.com/ext_tw_video/2131778098681290752/pu/vid/avc1/320x700/low.mp4');
+    assert.equal(p2.posts[0].extraVideos?.length, 1);
+    assert.equal(p2.posts[0].authorId, '777888');
+    assert.equal(p2.posts[0].publishedAt, '2026-04-01T12:00:00Z');
+    assert.deepEqual(p2.posts[0].tags, ['巨乳', '素人', 'ModelA', 'ABC-123']);
+    assert.equal(Math.abs((p2.posts[0].aspectRatio || 0) - 584 / 1276) < 0.001, true);
     assert.equal(p2.nextCursor, '3');
+
+    const genreGroup = adapter.getFilterGroups(false).find(g => g.id === 'tag');
+    assert.equal(Boolean(genreGroup && genreGroup.options.some(o => o.id === 'kyonyu')), true);
+    const genreRes = await adapter.fetchList({ tag: 'kyonyu' }, false);
+    assert.equal(genreRes.posts.length, 1);
+    assert.equal(genreRes.posts[0].authorId, 'u_77');
+    assert.equal(genreRes.posts[0].previewUrl, 'https://video.twimg.com/amplify_video/77/vid/avc1/320x568/lq.mp4');
+    assert.equal(genreRes.posts[0].extraVideos?.length, 1);
 
     const daily = await adapter.fetchList({ range: 'daily' }, false);
     assert.equal(daily.posts.length, 1, 'canary #tdg-cnry-rk must be filtered out');
@@ -582,9 +635,16 @@ function createTestEnv(origin, handler) {
                         views: 8331,
                         favorite: 96,
                         seo_title: 'Direct clip',
-                        user: { twitter_id: 'sekaiisan_gachi', twitter_name: '世界遺産' },
+                        tweet_time: '2026-04-02T08:00:00Z',
+                        user: {
+                            twitter_id: 'sekaiisan_gachi',
+                            twitter_name: '世界遺産',
+                            user_thumbnail: 'https://pbs.twimg.com/profile_images/avatar.jpg',
+                        },
+                        tags: [{ tag_name: '素人' }, { tag_name: '裏垢' }],
                         video: [{
                             video_link: 'https://video.twimg.com/amplify_video/2131726557358297088/vid/avc1/934x1662/JG0XQxEa8VQIThme.mp4?tag=29',
+                            video_link_low: 'https://video.twimg.com/amplify_video/2131726557358297088/vid/avc1/320x568/low.mp4',
                             video_thumbnail: 'https://pbs.twimg.com/amplify_video_thumb/2131726557358297088/img/Gwf5SHIxQqPRiWrM.jpg',
                             duration: 36,
                         }],
@@ -675,16 +735,46 @@ function createTestEnv(origin, handler) {
                 ],
             };
         }
+        if (opts.url.includes('/api/tweets/2131726642808774771/similar?limit=20')) {
+            return {
+                status: 200,
+                text: '',
+                data: [
+                    {
+                        tweet_id: '99887766',
+                        twitter_id: 'sim_user',
+                        is_super_promoted: false,
+                        views: 300,
+                        favorite: 15,
+                        seo_title: 'Similar Uraaka',
+                        video: [{
+                            video_link: 'https://video.twimg.com/amplify_video/99887766/vid/avc1/720x1280/sim.mp4',
+                            video_thumbnail: 'https://pbs.twimg.com/sim.jpg',
+                        }],
+                    },
+                ],
+            };
+        }
         throw new Error(`Unexpected uraaka URL: ${opts.url}`);
     });
 
     const adapter = new mod.UraakaTimesAdapter();
     const listRes = await adapter.fetchList({ range: 'new' }, false);
+    assert.equal(adapter.capabilities.authorVideos, true);
+    assert.equal(adapter.capabilities.similarVideos, true);
     assert.equal(requests[0].url.includes('playable=1'), true);
     assert.equal(listRes.posts.length, 2, 'promoted item must be filtered while both direct & playable UUID are kept');
     assert.equal(listRes.posts[0].isDetailsLoaded, true);
+    assert.equal(listRes.posts[0].authorAvatar, 'https://pbs.twimg.com/profile_images/avatar.jpg');
+    assert.deepEqual(listRes.posts[0].tags, ['素人', '裏垢']);
+    assert.equal(listRes.posts[0].publishedAt, '2026-04-02T08:00:00Z');
+    assert.equal(listRes.posts[0].previewUrl, 'https://video.twimg.com/amplify_video/2131726557358297088/vid/avc1/320x568/low.mp4');
     assert.equal(listRes.posts[1].isDetailsLoaded, false);
     assert.equal(listRes.posts[1].url_cd, '5678e0a7-ef2d-4765-9699-f440ad7a6f3a');
+
+    const simRes = await adapter.fetchSimilarVideos(listRes.posts[0]);
+    assert.equal(simRes.length, 1);
+    assert.equal(simRes[0].tweet_account, 'sim_user');
 
     const rankRes = await adapter.fetchList({ range: 'daily' }, false);
     assert.equal(rankRes.posts.length, 1);
@@ -727,7 +817,8 @@ function createTestEnv(origin, handler) {
                             text: 'Sample Video',
                             likeCount: 677,
                             viewCount: 48398,
-                            author: { name: 'snow', userName: 'WSNBBHHHHH' },
+                            tweetCreatedAt: '2026-04-03T10:00:00Z',
+                            author: { name: 'snow', userName: 'WSNBBHHHHH', profilePicture: 'https://pbs.twimg.com/profile_images/snow.jpg' },
                             mediaUrls: [
                                 { url: 'https://video.twimg.com/ext_tw_video/1974106958828613635/pu/vid/avc1/480x270/low.mp4?tag=12', type: 'video', bitrate: 256000, duration: 18924 },
                                 { url: 'https://video.twimg.com/ext_tw_video/1974106958828613635/pu/vid/avc1/1280x720/hd.mp4?tag=12', type: 'video', bitrate: 2176000, duration: 18924 },
@@ -736,6 +827,7 @@ function createTestEnv(origin, handler) {
                                 media: [{
                                     media_url_https: 'https://pbs.twimg.com/ext_tw_video_thumb/1974106958828613635/pu/img/AZOokZ21PriHHmdR.jpg',
                                     video_info: {
+                                        aspect_ratio: [16, 9],
                                         duration_millis: 18924,
                                         variants: [
                                             { url: 'https://video.twimg.com/ext_tw_video/1974106958828613635/pu/pl/a.m3u8', content_type: 'application/x-mpegURL', bitrate: 0 },
@@ -779,6 +871,11 @@ function createTestEnv(origin, handler) {
     assert.equal(requests[0].url.includes('order=likeCount'), true);
     assert.equal(res.posts.length, 2);
     assert.equal(res.posts[0].url.includes('1280x720/hd.mp4'), true);
+    assert.equal(res.posts[0].previewUrl?.includes('480x270/low.mp4'), true);
+    assert.equal(res.posts[0].variants?.length, 2);
+    assert.equal(res.posts[0].authorAvatar, 'https://pbs.twimg.com/profile_images/snow.jpg');
+    assert.equal(res.posts[0].publishedAt, '2026-04-03T10:00:00Z');
+    assert.equal(Math.abs((res.posts[0].aspectRatio || 0) - 16 / 9) < 0.001, true);
     assert.equal(res.posts[0].thumbnail, 'https://pbs.twimg.com/ext_tw_video_thumb/1974106958828613635/pu/img/AZOokZ21PriHHmdR.jpg');
     assert.equal(res.posts[0].duration, 19);
     assert.equal(res.posts[1].url.includes('1280x720/hi.mp4'), true);
@@ -804,6 +901,8 @@ function createTestEnv(origin, handler) {
                         thumbnailUrl: 'https://pbs.twimg.com/amplify_video_thumb/2132467179891417088/img/wPqsQAzaJYyVyhA0.jpg',
                         count: 15,
                         userName: '2525youka2525',
+                        userId: '123456789',
+                        createdAt: '2026-04-04T01:02:03Z',
                     }],
                     nextCursor: '20',
                 },
@@ -829,6 +928,8 @@ function createTestEnv(origin, handler) {
     });
 
     const adapter = new mod.NextApiAdapter();
+    assert.equal(adapter.getSiteKey('www.twiidol.com'), 'twiidol');
+    assert.equal(adapter.getSiteKey('www.twikeep.com'), 'twikeep');
     const groups = adapter.getFilterGroups(false);
     assert.equal(groups[1].options[0].id, 'downloads', 'twiidol must default to downloads');
 
@@ -836,6 +937,8 @@ function createTestEnv(origin, handler) {
     assert.equal(requests.some((r) => r.url.includes('metric=downloads')), true);
     assert.equal(fallbackRes.posts.length, 1);
     assert.equal(fallbackRes.posts[0].tweet_account, '2525youka2525');
+    assert.equal(fallbackRes.posts[0].authorId, '123456789');
+    assert.equal(fallbackRes.posts[0].publishedAt, '2026-04-04T01:02:03Z');
 
     const randomRes = await adapter.fetchList({ sort: 'random', cursor: '0' }, false);
     assert.equal(randomRes.posts.length, 1);
@@ -850,7 +953,7 @@ function createTestEnv(origin, handler) {
             text: `
                 <div class="art_li">
                     <div class="item_image">
-                        <a href="https://twiigle.com/contents.html#contents=https://video.twimg.com/amplify_video/2121936168048840704/vid/avc1/1280x720/XhOBtiFgmSiZcEUZ.mp4?tag=29">
+                        <a href="https://twiigle.com/contents.html#contents=https://video.twimg.com/amplify_video/2121936168048840704/vid/avc1/1280x720/XhOBtiFgmSiZcEUZ.mp4?tag=29" data-id="987654">
                             <img src="https://pbs.twimg.com/amplify_video_thumb/2121936168048840704/img/3HprnlsvkBhHVJHX.jpg" />
                         </a>
                     </div>
@@ -874,6 +977,7 @@ function createTestEnv(origin, handler) {
     assert.equal(requests[0].url.endsWith('/1w.html'), true, 'category must override default range=daily');
     assert.equal(res.posts.length, 1, 'cards without videoUrl must be skipped');
     assert.equal(res.posts[0].tweet_account, 'sljafdosuahb01');
+    assert.equal(res.posts[0].url_cd, '987654');
 }
 
 // ── 8. JavtwiAdapter tests ───────────────────────────────────────────────
@@ -900,8 +1004,23 @@ function createTestEnv(origin, handler) {
 
 // ── 9. MonsnodeAdapter tests ─────────────────────────────────────────────
 {
-    createTestEnv('https://monsnode.com', async () => ({ status: 200, text: '', data: '' }));
+    createTestEnv('https://monsnode.com', async () => ({
+        status: 200,
+        text: `
+            <div class="listn" id="101">
+                <a href="/redirect.php?v=101">
+                    <img src="https://pbs.twimg.com/thumb.jpg" alt="测试标题  https://t.co/abc123" />
+                </a>
+                <div class="user"><a href="https://x.com/mons_user">@mons_user</a></div>
+            </div>
+        `,
+        data: '',
+    }));
     const adapter = new mod.MonsnodeAdapter();
+    const listRes = await adapter.fetchList({ range: '24h', sort: 'favorite' }, false);
+    assert.equal(listRes.posts.length, 1);
+    assert.equal(listRes.posts[0].title, '测试标题');
+
     const vidB64 = Buffer.from('https://video.twimg.com/amplify_video/2123320668234334208/vid/avc1/640x360/90Oh0uVhKZ-_DLtC.mp4?tag=29').toString('base64');
     const twB64 = Buffer.from('https://x.com/Blackshirtsex/status/2124989876659687780').toString('base64');
     const html = `<script>var u = atob('${vidB64}'); var eu = atob('${twB64}');</script>`;
@@ -915,22 +1034,45 @@ function createTestEnv(origin, handler) {
 
 // ── 10. XHotVideoAdapter tests ───────────────────────────────────────────
 {
-    const { requests } = createTestEnv('https://xhotvideo.com', async () => ({
-        status: 200,
-        text: `
-            <a class="video-card" href="/video/pb95zujipycd-zwh">
-                <span class="thumb">
-                    <img src="https://pbs.twimg.com/ext_tw_video_thumb/1174339813216006144/pu/img/Qr9nyGQZ6-R1rN2e.jpg" />
-                    <span class="duration">2:18</span>
-                </span>
-                <span class="card-title">pb95zujipycd-zwh</span>
-                <span class="card-meta"><span>36.1K 播放</span></span>
-            </a>
-        `,
-        data: '',
-    }));
+    const { requests } = createTestEnv('https://xhotvideo.com', async (opts) => {
+        if (opts.url.includes('/video/pb95zujipycd-zwh')) {
+            return {
+                status: 200,
+                text: `
+                    <h1>Detail Heading</h1>
+                    <video id="mainPlayer"><source src="http://video.twimg.com/clip.mp4"></video>
+                    <a href="/videos/tag/anime">#anime</a>
+                    <a href="/videos/tag/jk"># jk</a>
+                    <a class="video-card" href="/video/rel001">
+                        <span class="thumb"><img src="https://pbs.twimg.com/rel1.jpg" /><span class="duration">1:00</span></span>
+                        <span class="card-title">Related Video 1</span>
+                        <span class="card-meta"><span>2K 播放</span></span>
+                    </a>
+                `,
+                data: '',
+            };
+        }
+        return {
+            status: 200,
+            text: `
+                <a class="video-card" href="/video/pb95zujipycd-zwh">
+                    <span class="thumb">
+                        <img src="https://pbs.twimg.com/ext_tw_video_thumb/1174339813216006144/pu/img/Qr9nyGQZ6-R1rN2e.jpg" />
+                        <span class="duration">2:18</span>
+                    </span>
+                    <span class="card-title">pb95zujipycd-zwh</span>
+                    <span class="card-meta"><span>36.1K 播放</span></span>
+                </a>
+            `,
+            data: '',
+        };
+    });
 
     const adapter = new mod.XHotVideoAdapter();
+    assert.equal(adapter.capabilities.similarVideos, true);
+    const tagGroup = adapter.getFilterGroups(false).find(g => g.id === 'tag');
+    assert.equal(tagGroup?.options.length, 17);
+
     const rTotal = await adapter.fetchList({ range: 'total', sort: 'views', duration: 'all', tag: 'all' }, false);
     assert.equal(requests[0].url.endsWith('/videos/period/total/page/1'), true);
     assert.equal(rTotal.posts[0].duration, 138);
@@ -942,24 +1084,73 @@ function createTestEnv(origin, handler) {
     await adapter.fetchList({ tag: 'anime' }, false);
     assert.equal(requests[2].url.endsWith('/videos/tag/anime/page/1'), true);
 
-    const parsed = adapter.parseDetailHtml('<video id="mainPlayer"><source src="http://video.twimg.com/clip.mp4"></video>');
+    const detailHtml = await adapter.fetchDetailHtml('pb95zujipycd-zwh');
+    const parsed = adapter.parseDetailHtml(detailHtml);
     assert.equal(parsed.tweetAccount, undefined);
     assert.equal(parsed.videoPath, 'https://video.twimg.com/clip.mp4');
+    assert.deepEqual(parsed.tags, ['anime', 'jk']);
+
+    const reqCountBeforeSimilar = requests.length;
+    const sim = await adapter.fetchSimilarVideos(rTotal.posts[0]);
+    assert.equal(requests.length, reqCountBeforeSimilar, 'similarVideos must hit populated detail cache without extra request');
+    assert.equal(sim.length, 1);
+    assert.equal(sim[0].id, 'rel001');
 }
 
 // ── 11. PektinoAdapter & TwiHubAdapter tests ─────────────────────────────
 {
-    const { requests } = createTestEnv('https://pektino.com', async () => ({
-        status: 200,
-        text: '',
-        data: { items: [], currentPage: 1, lastPage: 1 },
-    }));
+    const { requests } = createTestEnv('https://pektino.com', async (opts) => {
+        if (opts.url.includes('/zh-CN/movie/')) {
+            return {
+                status: 200,
+                text: `<div class="comment"><div class="space-y-2"><div class="border-b"><span>2026-04-01</span><p>Nice clip</p></div></div></div>`,
+                data: '',
+            };
+        }
+        if (opts.url.includes('/api/media/') && opts.url.includes('/comments') && opts.method === 'POST') {
+            return { status: 200, text: '', data: { ok: true } };
+        }
+        return {
+            status: 200,
+            text: '',
+            data: {
+                items: [
+                    {
+                        url_cd: 'pek_1',
+                        url: 'https://video.twimg.com/pek1.mp4',
+                        thumbnail: 'https://pbs.twimg.com/pek1.jpg',
+                        tweet_account: 'pek_user',
+                        favorite: 10,
+                        pv: 100,
+                        time: 30,
+                        _count: { comments: 4 },
+                        posted_at: '2026-04-05T00:00:00Z',
+                    },
+                ],
+                currentPage: 1,
+                lastPage: 1,
+            },
+        };
+    });
 
     const pektino = new mod.PektinoAdapter();
-    await pektino.fetchList({ range: 'treasure', duration: '300,900', sort: 'pv' }, false);
+    assert.equal(pektino.capabilities.comments, true);
+    assert.equal(pektino.capabilities.animeChannel, true);
+    assert.equal(pektino.getSiteKey(), 'pektino');
+    const treasureRes = await pektino.fetchList({ range: 'treasure', duration: '300,900', sort: 'pv' }, false);
     assert.equal(requests[0].url.includes('range=treasure'), true);
     assert.equal(requests[0].url.includes('min_time=300'), true);
     assert.equal(requests[0].url.includes('max_time=900'), true);
+    assert.equal(treasureRes.posts[0].commentCount, 4);
+    assert.equal(treasureRes.posts[0].publishedAt, '2026-04-05T00:00:00Z');
+
+    await pektino.fetchList({ range: 'random' }, false);
+    assert.equal(requests[1].url.includes('range=random'), true);
+
+    const comments = await pektino.fetchComments(treasureRes.posts[0]);
+    assert.equal(comments.length, 1);
+    assert.equal(comments[0].content, 'Nice clip');
+    assert.equal(await pektino.postComment(treasureRes.posts[0], 'Hello'), true);
 
     const twihub = new mod.TwiHubAdapter();
     assert.equal(twihub.matches('twihub.net'), true);
@@ -981,7 +1172,7 @@ function createTestEnv(origin, handler) {
         if (opts.url.endsWith('/video/abc123')) {
             return {
                 status: 200,
-                text: `<h1>Updated Title</h1><video id="mainPlayer"><source src="https://video.twimg.com/ext_tw_video/555/pu/vid/avc1/720x1280/ok.mp4" /></video>`,
+                text: `<h1>Updated Title</h1><video id="mainPlayer"><source src="https://video.twimg.com/ext_tw_video/555/pu/vid/avc1/720x1280/ok.mp4" /></video><a href="/videos/tag/cosplay">#cosplay</a><a class="video-card" href="/video/sim789"><span class="thumb"><img src="https://pbs.twimg.com/s.jpg" /><span class="duration">0:30</span></span><span class="card-title">Sim</span><span class="card-meta"><span>500 播放</span></span></a>`,
                 data: '',
             };
         }
@@ -989,8 +1180,13 @@ function createTestEnv(origin, handler) {
     });
 
     const pool = new mod.PoolManager(runtime);
+    assert.equal(pool.getSiteKey(), 'xhotvideo');
+    assert.equal(pool.getCapabilities().similarVideos, true);
+    assert.equal(pool.getFilterGroups().length, 4);
+
     await pool.loadInitialData({ range: 'all', sort: 'views', duration: 'short', tag: 'all' });
     assert.equal(requests[0].url.endsWith('/videos/duration/short/page/1'), true, 'PoolManager must forward extra filter keys like duration');
+    assert.equal(pool.getDataPool()[0].siteKey, 'xhotvideo');
 
     const item = {
         id: 'canonical_abc',
@@ -998,6 +1194,9 @@ function createTestEnv(origin, handler) {
         thumbnail: 'https://pbs.twimg.com/a.jpg',
         title: 'abc123',
         tweet_account: 'real_author',
+        favorite: 0,
+        pv: 0,
+        duration: 0,
         url: '',
         isDetailsLoaded: false,
     };
@@ -1005,7 +1204,57 @@ function createTestEnv(origin, handler) {
     assert.equal(requests[1].url.endsWith('/video/abc123'), true, 'loadDetails must fetch using item.url_cd || item.id');
     assert.equal(item.tweet_account, 'real_author', 'unknown tweetAccount from parseDetailHtml must not clobber existing author');
     assert.equal(item.url, 'https://video.twimg.com/ext_tw_video/555/pu/vid/avc1/720x1280/ok.mp4');
+    assert.deepEqual(item.tags, ['cosplay']);
     assert.equal(item.isDetailsLoaded, true);
+
+    const sim = await pool.fetchSimilarVideos(item);
+    assert.equal(sim.length, 1);
+    assert.equal(sim[0].id, 'sim789');
 }
 
-console.log('   ✅ adapters.test.mjs passed (all 11 adapters + Helper + PoolManager)');
+// ── 13. SiteRegistry, AdapterManager & architectural boundary checks ─────
+{
+    const {
+        SITE_REGISTRY,
+        resolveSiteByHostname,
+        resolveSiteKey,
+        normalizeBookmarkSiteKey,
+    } = mod.SiteRegistry;
+
+    assert.equal(SITE_REGISTRY.length, 12);
+    assert.equal(resolveSiteKey('truvaze.com'), 'pektino');
+    assert.equal(resolveSiteKey('twihub.net'), 'twihub');
+    assert.equal(resolveSiteByHostname('www.twidouga.net')?.key, 'twidouga');
+    assert.equal(resolveSiteKey('unknown.example'), 'pektino');
+    assert.equal(normalizeBookmarkSiteKey('uraakatimes'), 'uraaka-times');
+    assert.equal(normalizeBookmarkSiteKey('PEKTINO'), 'pektino');
+
+    mod.AdapterManager.instance = undefined;
+    createTestEnv('https://truvaze.com', async () => ({ status: 200, text: '', data: {} }));
+    const pekMgr = mod.AdapterManager.getInstance();
+    assert.equal(pekMgr.getActiveSiteKey(), 'pektino');
+    assert.deepEqual(pekMgr.getActiveCapabilities(), {
+        comments: true,
+        authorVideos: false,
+        similarVideos: false,
+        animeChannel: true,
+    });
+
+    mod.AdapterManager.instance = undefined;
+    createTestEnv('https://www.twiidol.com', async () => ({ status: 200, text: '', data: {} }));
+    assert.equal(mod.AdapterManager.getInstance().getActiveSiteKey(), 'twiidol');
+
+    // Architectural boundary checks: src/player and src/ui must not bypass PoolManager
+    for (const dir of ['src/player', 'src/ui']) {
+        const absDir = path.join(ROOT_DIR, dir);
+        const files = fs.readdirSync(absDir).filter(f => f.endsWith('.ts'));
+        for (const file of files) {
+            const content = fs.readFileSync(path.join(absDir, file), 'utf8');
+            assert.equal(/AdapterManager/.test(content), false, `${dir}/${file} must not reference AdapterManager`);
+            assert.equal(/CommentService/.test(content), false, `${dir}/${file} must not import CommentService`);
+            assert.equal(/_count\??\.comments/.test(content), false, `${dir}/${file} must not read raw _count.comments`);
+        }
+    }
+}
+
+console.log('   ✅ adapters.test.mjs passed (all 11 adapters + Helper + PoolManager + SiteRegistry + boundaries)');

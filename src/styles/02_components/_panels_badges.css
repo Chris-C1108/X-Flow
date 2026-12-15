@@ -461,6 +461,8 @@
     width: 56px;
     height: 56px;
     border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
     background: rgba(255, 255, 255, 0.1);
     border: 2px solid var(--theme-accent);
     display: flex;
@@ -470,6 +472,13 @@
     font-weight: 700;
     color: #fff;
     text-transform: uppercase;
+}
+
+.tm-author-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
 }
 
 .tm-author-info-text {

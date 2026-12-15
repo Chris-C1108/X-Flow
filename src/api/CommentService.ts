@@ -9,19 +9,16 @@ export interface Comment {
     content: string;
 }
 
-const runtime = getRuntimeAdapter();
-
-const BASE_URL = (() => {
-    const base = runtime.env.apiBase;
-    if (base.endsWith('/api')) {
-        return base.slice(0, -4);
-    }
-    return base;
-})();
+function getCommentBaseUrl(): string {
+    const base = getRuntimeAdapter().env.apiBase;
+    return base.endsWith('/api') ? base.slice(0, -4) : base;
+}
 
 export function fetchComments(urlCd: string): Promise<Comment[]> {
     return new Promise<Comment[]>((resolve) => {
-        const pageUrl = `${BASE_URL}/zh-CN/movie/${urlCd}`;
+        const runtime = getRuntimeAdapter();
+        const baseUrl = getCommentBaseUrl();
+        const pageUrl = `${baseUrl}/zh-CN/movie/${urlCd}`;
 
         runtime.http.request<string>({
             method: 'GET',
@@ -51,13 +48,15 @@ export function fetchComments(urlCd: string): Promise<Comment[]> {
 }
 
 export function postComment(urlCd: string, message: string): Promise<boolean> {
+    const runtime = getRuntimeAdapter();
+    const baseUrl = getCommentBaseUrl();
     return runtime.http.request({
         method: 'POST',
-        url: `${BASE_URL}/api/media/${urlCd}/comments`,
+        url: `${baseUrl}/api/media/${urlCd}/comments`,
         headers: {
             'Content-Type': 'application/json',
             Accept: '*/*',
-            Origin: BASE_URL,
+            Origin: baseUrl,
         },
         body: JSON.stringify({ message }),
         timeoutMs: 8000,

@@ -87,8 +87,11 @@ export class TwiigleAdapter implements SiteAdapter {
                 const twitterHref = twitterLink?.getAttribute('href') || '';
                 const author = parseTwitterHandleFromUrl(twitterHref);
 
-                const idMatch = twitterHref.match(/\/status\/(\d+)/) || normVideoUrl.match(/\/amplify_video\/(\d+)/) || thumb.match(/\/amplify_video_thumb\/(\d+)/);
-                const id = idMatch ? idMatch[1] : `twiigle_${i}`;
+                const statusId = twitterHref.match(/\/status\/(\d+)/)?.[1] || '';
+                const dataId = videoLink?.getAttribute('data-id') || '';
+                const idMatch = statusId || normVideoUrl.match(/\/amplify_video\/(\d+)/)?.[1] || thumb.match(/\/amplify_video_thumb\/(\d+)/)?.[1] || dataId;
+                const id = idMatch || `twiigle_${i}`;
+                const urlCd = statusId || dataId || id;
                 const canonicalId = getCanonicalVideoId({ id, url: normVideoUrl });
 
                 const rankingEl = card.querySelector('.item_ranking');
@@ -97,7 +100,7 @@ export class TwiigleAdapter implements SiteAdapter {
 
                 posts.push({
                     id: canonicalId,
-                    url_cd: id,
+                    url_cd: urlCd,
                     thumbnail: thumb,
                     title,
                     tweet_account: author,

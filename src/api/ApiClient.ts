@@ -1,7 +1,13 @@
 import { getRuntimeAdapter } from '../runtime';
 import type { RuntimeAdapter } from '../runtime/adapter';
 import { AdapterManager } from './adapters/AdapterManager';
-import { FetchListResult } from './adapters/SiteAdapter';
+import {
+    FetchListResult,
+    UnifiedVideoItem,
+    FilterGroup,
+    AdapterCapabilities,
+    AdapterComment,
+} from './adapters/SiteAdapter';
 
 export interface FetchParams {
     range?: string;
@@ -30,9 +36,31 @@ export class ApiClient {
         this.isAnime = isAnimeChannel ? 1 : 0;
     }
 
-    public async fetchList(params: FetchParams = {}): Promise<FetchListResult> {
+    private stampSiteKey(items: UnifiedVideoItem[], siteKey: string): void {
+        items.forEach((item) => {
+            if (!item.siteKey) item.siteKey = siteKey;
+        });
+    }
+
+    public getFilterGroups(): FilterGroup[] {
         const adapter = AdapterManager.getInstance().getActiveAdapter();
-        return adapter.fetchList(params, this.isAnime === 1);
+        return adapter.getFilterGroups ? adapter.getFilterGroups(this.isAnime === 1) : [];
+    }
+
+    public getCapabilities(): Required<AdapterCapabilities> {
+        return AdapterManager.getInstance().getActiveCapabilities();
+    }
+
+    public getSiteKey(): string {
+        return AdapterManager.getInstance().getActiveSiteKey();
+    }
+
+    public async fetchList(params: FetchParams = {}): Promise<FetchListResult> {
+        const manager = AdapterManager.getInstance();
+        const adapter = manager.getActiveAdapter();
+        const result = await adapter.fetchList(params, this.isAnime === 1);
+        this.stampSiteKey(result.posts, manager.getActiveSiteKey());
+        return result;
     }
 
     public async fetchDetailHtml(postId: string): Promise<string> {
@@ -49,6 +77,38 @@ export class ApiClient {
             return adapter.resolveVideoUrl(videoPath);
         }
         return videoPath;
+    }
+
+    public async fetchAuthorVideos(username: string, cursor?: string, authorId?: string): Promise<FetchListResult> {
+        const manager = AdapterManager.getInstance();
+        const adapter = manager.getActiveAdapter();
+        if (!adapter.fetchAuthorVideos) {
+            return { posts: [], nextCursor: '', hasMore: false };
+        }
+        const result = await adapter.fetchAuthorVideos(username, cursor, authorId);
+        this.stampSiteKey(result.posts, manager.getActiveSiteKey());
+        return result;
+    }
+
+    public async fetchSimilarVideos(item: UnifiedVideoItem): Promise<UnifiedVideoItem[]> {
+        const manager = AdapterManager.getInstance();
+        const adapter = manager.getActiveAdapter();
+        if (!adapter.fetchSimilarVideos) return [];
+        const items = await adapter.fetchSimilarVideos(item);
+        this.stampSiteKey(items, manager.getActiveSiteKey());
+        return items;
+    }
+
+    public async fetchComments(item: UnifiedVideoItem): Promise<AdapterComment[]> {
+        const adapter = AdapterManager.getInstance().getActiveAdapter();
+        if (!adapter.fetchComments) return [];
+        return adapter.fetchComments(item);
+    }
+
+    public async postComment(item: UnifiedVideoItem, message: string): Promise<boolean> {
+        const adapter = AdapterManager.getInstance().getActiveAdapter();
+        if (!adapter.postComment) return false;
+        return adapter.postComment(item, message);
     }
 
     public getIsAnime(): boolean {

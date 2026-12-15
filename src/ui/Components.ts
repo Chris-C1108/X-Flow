@@ -1,4 +1,5 @@
 import { FilterGroup, FilterOption } from '../api/adapters/SiteAdapter';
+import { SITE_REGISTRY, matchesSiteDefinition, resolveSiteByHostname } from '../api/adapters/SiteRegistry';
 import { escapeHtml, sanitizeHttpUrl } from '../utils/Format';
 import { t, tLabel, getLang, LANG_NAMES, LangCode } from '../utils/i18n';
 import { getScriptVersion } from '../runtime/version';
@@ -88,43 +89,17 @@ export const Components = {
     },
 
     getSiteSwitchHTML() {
-        const sites = [
-            { name: 'Pektino', url: 'https://pektino.com' },
-            { name: 'TwiHub', url: 'https://twihub.link' },
-            { name: 'TwiKeep', url: 'https://www.twikeep.com' },
-            { name: 'TwiIdol', url: 'https://www.twiidol.com' },
-            { name: 'Twiigle', url: 'https://twiigle.com' },
-            { name: 'Monsnode', url: 'https://monsnode.com' },
-            { name: 'TwiVideo', url: 'https://twivideo.net' },
-            { name: t('siteXiaoHuangNiao'), url: 'https://xiaohuangniao.me' },
-            { name: 'TwiDouga', url: 'https://www.twidouga.net' },
-            { name: 'JavTwi', url: 'https://javtwi.com' },
-            { name: 'XHotVideo', url: 'https://xhotvideo.com' },
-            { name: 'UraakaTimes', url: 'https://uraaka-times.com' }
-        ];
-
         const hostname = window.location.hostname;
-        const isMatch = (s: typeof sites[0]) => {
-            const domain = s.url.replace('https://', '').replace('www.', '');
-            if (s.name === 'TwiHub') {
-                return hostname.includes('twihub.link') || hostname.includes('twihub.net');
-            }
-            if (s.name === 'Pektino') {
-                return hostname.includes('pektino.com') || 
-                       hostname.includes('x-ero-anime.com') || 
-                       hostname.includes('truvaze.com') ||
-                       hostname.includes('twitter-ero-video-ranking.com');
-            }
-            return hostname.includes(domain);
-        };
+        const currentSite = resolveSiteByHostname(hostname);
+        const currentSiteName = currentSite
+            ? (currentSite.nameI18nKey ? t(currentSite.nameI18nKey) : currentSite.name)
+            : 'Pektino';
 
-        const currentSite = sites.find(isMatch);
-        const currentSiteName = currentSite ? currentSite.name : 'Pektino';
-
-        const listItems = sites.map(s => {
-            const isActive = isMatch(s);
+        const listItems = SITE_REGISTRY.map(s => {
+            const isActive = matchesSiteDefinition(s, hostname);
+            const label = s.nameI18nKey ? t(s.nameI18nKey) : s.name;
             const safeUrl = sanitizeHttpUrl(s.url);
-            return `<a href="${escapeHtml(safeUrl || '#')}" class="site-dd-item ${isActive ? 'active' : ''}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>`;
+            return `<a href="${escapeHtml(safeUrl || '#')}" class="site-dd-item ${isActive ? 'active' : ''}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
         }).join('');
 
         return `

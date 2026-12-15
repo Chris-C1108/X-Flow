@@ -1,3 +1,4 @@
+import { UnifiedVideoItem } from '../api/adapters/SiteAdapter';
 import { escapeHtml, sanitizeHttpUrl } from '../utils/Format';
 import { loadGM, saveGM, STORAGE_KEYS } from '../engine/Storage';
 import { t, tFormat } from '../utils/i18n';
@@ -6,17 +7,18 @@ import { copyToClipboard } from '../utils/Clipboard';
 
 export interface AuthorPanelHost {
     uiLayer: HTMLElement;
-    getPoolItems: () => any[];
-    getCurrentItem: () => any | null;
-    loadAuthorVideos: (username: string) => Promise<{ posts: any[] } | null>;
+    getPoolItems: () => UnifiedVideoItem[];
+    getCurrentItem: () => UnifiedVideoItem | null;
+    loadAuthorVideos: (username: string, authorId?: string) => Promise<{ posts: UnifiedVideoItem[] } | null>;
+    loadSimilarVideos?: (item: UnifiedVideoItem) => Promise<UnifiedVideoItem[]>;
     onBeforeOpen?: () => void;
-    onSelectVideo: (videos: any[], clickedIndex: number) => void;
+    onSelectVideo: (videos: UnifiedVideoItem[], clickedIndex: number) => void;
 }
 
 export class AuthorPanel {
     private host: AuthorPanelHost;
     private panel: HTMLElement | null = null;
-    private currentAuthorVideos: any[] = [];
+    private currentAuthorVideos: UnifiedVideoItem[] = [];
     private bound: boolean = false;
 
     public static getTemplate(): string {
@@ -133,7 +135,24 @@ export class AuthorPanel {
         const username = item.tweet_account || 'unknown';
         const displayName = item.authorDisplayName || username;
 
-        if (avatarEl) avatarEl.textContent = displayName.charAt(0);
+        if (avatarEl) {
+            const safeAvatar = sanitizeHttpUrl(item.authorAvatar || '');
+            const initial = displayName.charAt(0);
+            avatarEl.textContent = '';
+            if (safeAvatar) {
+                const img = document.createElement('img');
+                img.className = 'tm-author-avatar-img';
+                img.src = safeAvatar;
+                img.alt = displayName;
+                img.referrerPolicy = 'no-referrer';
+                img.onerror = () => {
+                    avatarEl.textContent = initial;
+                };
+                avatarEl.appendChild(img);
+            } else {
+                avatarEl.textContent = initial;
+            }
+        }
         if (nameEl) nameEl.textContent = displayName;
         if (handleEl) handleEl.textContent = (username !== 'unknown' && username !== 'loading') ? `@${username}` : '';
 
@@ -151,12 +170,22 @@ export class AuthorPanel {
         gridEl.innerHTML = '<div class="tm-comment-loading"><div class="spinner"></div></div>';
 
         try {
-            let result = null;
+            let videos: UnifiedVideoItem[] = [];
             if (username && username !== 'unknown' && username !== 'loading') {
-                result = await this.host.loadAuthorVideos(username);
+                const result = await this.host.loadAuthorVideos(username, item.authorId);
+                if (result && result.posts && result.posts.length > 0) {
+                    videos = result.posts;
+                }
             }
-
-            const videos = (result && result.posts && result.posts.length > 0) ? result.posts : list.slice(0, 15);
+            if (videos.length === 0 && this.host.loadSimilarVideos) {
+                const similar = await this.host.loadSimilarVideos(item);
+                if (similar && similar.length > 0) {
+                    videos = similar;
+                }
+            }
+            if (videos.length === 0) {
+                videos = list.slice(0, 15);
+            }
             this.currentAuthorVideos = videos;
 
             if (videos.length === 0) {
@@ -201,7 +230,7 @@ export class AuthorPanel {
         cancelBtn?.classList.add('is-hidden');
     }
 
-    private renderAuthorGrid(gridEl: HTMLElement, videos: any[]): void {
+    private renderAuthorGrid(gridEl: HTMLElement, videos: UnifiedVideoItem[]): void {
         const includeDownloadedChk = this.host.uiLayer.querySelector('#tm-author-batch-downloaded-chk') as HTMLInputElement | null;
         const includeDownloaded = includeDownloadedChk ? includeDownloadedChk.checked : true;
         const downloadedSet = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []) as string[]);

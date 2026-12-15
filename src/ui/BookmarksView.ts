@@ -1,3 +1,5 @@
+import { SITE_REGISTRY, normalizeBookmarkSiteKey } from '../api/adapters/SiteRegistry';
+import type { UnifiedVideoItem } from '../api/adapters/SiteAdapter';
 import { escapeHtml } from '../utils/Format';
 import { t, tFormat } from '../utils/i18n';
 import { loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
@@ -5,7 +7,7 @@ import { showConfirmModal } from '../utils/Dom';
 import { copyToClipboard } from '../utils/Clipboard';
 
 export interface BookmarksViewHost {
-    getDataPool: () => any[];
+    getDataPool: () => UnifiedVideoItem[];
     onRefreshRequested: () => void;
 }
 
@@ -140,16 +142,10 @@ export class BookmarksView {
     public renderFilterPanel(panel: HTMLElement): void {
         const sites = [
             { id: 'all', label: t('all') },
-            { id: 'pektino', label: 'Pektino' },
-            { id: 'twihub', label: 'TwiHub' },
-            { id: 'twikeep', label: 'TwiKeep' },
-            { id: 'twiidol', label: 'TwiIdol' },
-            { id: 'twiigle', label: 'Twiigle' },
-            { id: 'monsnode', label: 'Monsnode' },
-            { id: 'twivideo', label: 'TwiVideo' },
-            { id: 'twidouga', label: 'TwiDouga' },
-            { id: 'javtwi', label: 'JavTwi' },
-            { id: 'xhotvideo', label: 'XHotVideo' },
+            ...SITE_REGISTRY.map(site => ({
+                id: site.key,
+                label: site.nameI18nKey ? t(site.nameI18nKey) : site.name,
+            })),
         ];
 
         const sitesHtml = sites.map(opt => {
@@ -197,12 +193,12 @@ export class BookmarksView {
         document.getElementById('filter-toggle-btn')?.classList.remove('is-hidden');
     }
 
-    public buildViewData(): { videos: any[]; siteLabel: string; sortLabel: string } {
+    public buildViewData(): { videos: UnifiedVideoItem[]; siteLabel: string; sortLabel: string } {
         const bookmarks = loadGM(STORAGE_KEYS.BOOKMARKS_V2, []) as BookmarkItem[];
         let filtered = bookmarks;
 
         if (this.filterSite !== 'all') {
-            filtered = bookmarks.filter(b => b.currentRankingSite === this.filterSite);
+            filtered = bookmarks.filter(b => normalizeBookmarkSiteKey(b.currentRankingSite) === this.filterSite);
         }
 
         if (!this.includeDownloaded) {
@@ -220,21 +216,25 @@ export class BookmarksView {
             filtered.sort((a, b) => (b.duration || 0) - (a.duration || 0));
         }
 
-        const videos = filtered.map(b => ({
+        const videos: UnifiedVideoItem[] = filtered.map(b => ({
             id: b.id,
-            url_cd: b.url_cd,
-            thumbnail: b.thumbnail,
-            title: b.tweetTitle,
-            tweet_account: b.authorId,
+            url_cd: b.url_cd || '',
+            thumbnail: b.thumbnail || '',
+            title: b.tweetTitle || '',
+            tweet_account: b.authorId || '',
             favorite: 0,
-            pv: b.pv,
-            duration: b.duration,
-            url: b.url,
+            pv: b.pv || 0,
+            duration: b.duration || 0,
+            url: b.url || '',
+            siteKey: normalizeBookmarkSiteKey(b.currentRankingSite) || undefined,
             isDetailsLoaded: !!b.url,
             originalUrl: b.videoUrl,
         }));
 
-        const siteLabel = this.filterSite === 'all' ? t('allSites') : this.filterSite.toUpperCase();
+        const siteDef = SITE_REGISTRY.find(s => s.key === this.filterSite);
+        const siteLabel = this.filterSite === 'all'
+            ? t('allSites')
+            : (siteDef ? (siteDef.nameI18nKey ? t(siteDef.nameI18nKey) : siteDef.name) : this.filterSite.toUpperCase());
         const sortLabel = this.sort === 'recent'
             ? t('sortRecentBookmark')
             : (this.sort === 'oldest' ? t('sortOldestBookmark') : (this.sort === 'views' ? t('mostViews') : t('longest')));
