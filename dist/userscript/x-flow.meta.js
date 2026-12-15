@@ -50,10 +50,12 @@
 // @connect            truvaze.com
 // @connect            twihub.net
 // @connect            twihub.link
+// @connect            raw.githubusercontent.com
 // @connect            *
 // @grant              GM_addValueChangeListener
 // @grant              GM_deleteValue
 // @grant              GM_getValue
+// @grant              GM_info
 // @grant              GM_openInTab
 // @grant              GM_removeValueChangeListener
 // @grant              GM_setClipboard

@@ -2,6 +2,7 @@ import { Layout } from './Layout';
 import { log } from '../utils/Logger';
 import { escapeHtml } from '../utils/Format';
 import { t } from '../utils/i18n';
+import { perfMark, perfMeasure } from '../utils/Perf';
 import appCssText from '../styles/index.css?inline';
 
 /**
@@ -116,6 +117,8 @@ export class Sandbox {
             // Layout 渲染完成
             this.splashProgress(100);
             this.appRoot.dataset.xflowState = 'ready';
+            perfMark('xf:sandbox-ready');
+            perfMeasure('xf:boot-duration', 'xf:early-boot', 'xf:sandbox-ready');
         } catch (e) {
             // 捕获任意初始化异常；不要 rethrow（防止 finally 中 hideSplash 被跳过）
             console.error('X-Flow Sandbox init error:', e);

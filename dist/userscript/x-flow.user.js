@@ -50,10 +50,12 @@
 // @connect            truvaze.com
 // @connect            twihub.net
 // @connect            twihub.link
+// @connect            raw.githubusercontent.com
 // @connect            *
 // @grant              GM_addValueChangeListener
 // @grant              GM_deleteValue
 // @grant              GM_getValue
+// @grant              GM_info
 // @grant              GM_openInTab
 // @grant              GM_removeValueChangeListener
 // @grant              GM_setClipboard
@@ -3792,6 +3794,17 @@
     if (value >= 1e4) return (value / 1e4).toFixed(1).replace(/\.0$/, "") + wanUnit;
     return String(value);
   }
+  const SCRIPT_VERSION = "6.3.5-beta.001";
+  function getScriptVersion() {
+    var _a;
+    try {
+      if (typeof GM_info !== "undefined" && ((_a = GM_info == null ? void 0 : GM_info.script) == null ? void 0 : _a.version)) {
+        return String(GM_info.script.version);
+      }
+    } catch {
+    }
+    return SCRIPT_VERSION;
+  }
   const DEFAULT_FILTER_GROUPS = [
     {
       id: "range",
@@ -3859,6 +3872,10 @@
                     <button type="button" class="nav-item ${isBookmarksActive ? "active" : ""}" id="my-bookmarks-btn" tabindex="0">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15-5-2.18L7 18V5h10v13z"/></svg>
                         <span class="nav-item-label">${escapeHtml(t("myBookmarks"))}</span>
+                    </button>
+                    <button type="button" class="nav-item sidebar-version-btn" id="xflow-version-btn" tabindex="0">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+                        <span class="nav-item-label sidebar-version-label">v${escapeHtml(getScriptVersion())} \xB7 ${escapeHtml(t("checkUpdate"))}</span>
                     </button>
                 </nav>
             </aside>
@@ -5481,6 +5498,24 @@
       }
     }
   }
+  function perfMark(name) {
+    try {
+      if (typeof performance !== "undefined" && typeof performance.mark === "function") {
+        performance.mark(name);
+      }
+    } catch {
+    }
+  }
+  function perfMeasure(name, startMark, endMark) {
+    try {
+      if (typeof performance !== "undefined" && typeof performance.measure === "function") {
+        const entry = endMark ? performance.measure(name, startMark, endMark) : performance.measure(name, startMark);
+        return typeof (entry == null ? void 0 : entry.duration) === "number" ? entry.duration : null;
+      }
+    } catch {
+    }
+    return null;
+  }
   class TikTokMode {
     constructor(pool) {
       this.isOpen = false;
@@ -5578,6 +5613,7 @@
       this.bindVolumeLease();
     }
     openModal(index, startTime) {
+      perfMark("xf:modal-open");
       this.ensureInDom();
       this.isOpen = true;
       this.modal.style.display = "block";
@@ -5596,6 +5632,7 @@
       this.playCurrent();
       void this.pool.startPrefetching(this.currentIndex, 5, 800);
       this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
+      perfMeasure("xf:modal-open-ready", "xf:modal-open");
     }
     closeModal() {
       var _a, _b;
@@ -5739,6 +5776,7 @@
       });
     }
     navigate(delta) {
+      perfMark("xf:switch-start");
       this.clearPreloadTimer();
       const list = this.pool.getDataPool();
       if (!list.length) return;
@@ -5759,6 +5797,7 @@
       this.vl.updateTransforms(this.currentIndex, 0);
       void this.loadNode(this.currentIndex);
       void this.pool.startPrefetching(this.currentIndex, 5, 800);
+      perfMeasure("xf:switch-duration", "xf:switch-start");
       this.scheduleNeighborLoad(this.currentIndex + delta, this.currentIndex - delta);
       setTimeout(() => {
         if (this.isOpen) this.playCurrent();
@@ -6181,6 +6220,124 @@
       });
     }
   }
+  const REPO_RAW_BASE = "https://raw.githubusercontent.com/Chris-C1108/X-Flow";
+  function parseSemVer(version) {
+    const raw = String(version || "").replace(/^v/i, "").trim();
+    const [core, ...preParts] = raw.split("-");
+    const prerelease = preParts.length > 0 ? preParts.join("-") : "";
+    const coreNums = core.split(".").map((n) => parseInt(n, 10) || 0);
+    while (coreNums.length < 3) coreNums.push(0);
+    return {
+      core: [coreNums[0], coreNums[1], coreNums[2]],
+      prerelease: prerelease ? prerelease.split(".") : []
+    };
+  }
+  function compareSemVer(v1, v2) {
+    const r1 = parseSemVer(v1);
+    const r2 = parseSemVer(v2);
+    for (let i = 0; i < 3; i += 1) {
+      if (r1.core[i] > r2.core[i]) return 1;
+      if (r1.core[i] < r2.core[i]) return -1;
+    }
+    if (r1.prerelease.length === 0 && r2.prerelease.length > 0) return 1;
+    if (r1.prerelease.length > 0 && r2.prerelease.length === 0) return -1;
+    if (r1.prerelease.length > 0 && r2.prerelease.length > 0) {
+      const len = Math.max(r1.prerelease.length, r2.prerelease.length);
+      for (let i = 0; i < len; i += 1) {
+        const p1 = r1.prerelease[i];
+        const p2 = r2.prerelease[i];
+        if (p1 === void 0) return -1;
+        if (p2 === void 0) return 1;
+        const n1 = /^\d+$/.test(p1) ? parseInt(p1, 10) : null;
+        const n2 = /^\d+$/.test(p2) ? parseInt(p2, 10) : null;
+        if (n1 !== null && n2 !== null) {
+          if (n1 > n2) return 1;
+          if (n1 < n2) return -1;
+        } else if (n1 !== null && n2 === null) {
+          return -1;
+        } else if (n1 === null && n2 !== null) {
+          return 1;
+        } else {
+          const cmp = p1.localeCompare(p2);
+          if (cmp !== 0) return cmp > 0 ? 1 : -1;
+        }
+      }
+    }
+    return 0;
+  }
+  function getUpdateChannel(version = getScriptVersion()) {
+    return String(version || "").includes("-") ? "dev" : "master";
+  }
+  function getMetaUrl(version = getScriptVersion()) {
+    return `${REPO_RAW_BASE}/${getUpdateChannel(version)}/dist/userscript/x-flow.meta.js`;
+  }
+  function getDownloadUrl(version = getScriptVersion()) {
+    return `${REPO_RAW_BASE}/${getUpdateChannel(version)}/dist/userscript/x-flow.user.js`;
+  }
+  function extractMetaVersion(metaText) {
+    const match = String(metaText || "").match(/^\s*\/\/\s*@version\s+([^\s\r\n]+)/m);
+    return match ? match[1].trim() : null;
+  }
+  async function checkForUpdates(currentVersion = getScriptVersion(), httpRequest = (opts) => userscriptAdapter.http.request(opts)) {
+    const channel = getUpdateChannel(currentVersion);
+    const metaUrl = getMetaUrl(currentVersion);
+    const downloadUrl = getDownloadUrl(currentVersion);
+    try {
+      const res = await httpRequest({
+        method: "GET",
+        url: metaUrl,
+        headers: { "Cache-Control": "no-cache" },
+        responseType: "text",
+        timeoutMs: 8e3
+      });
+      if (res.status >= 400) {
+        return {
+          ok: false,
+          channel,
+          currentVersion,
+          latestVersion: null,
+          hasUpdate: false,
+          metaUrl,
+          downloadUrl,
+          error: `HTTP ${res.status}`
+        };
+      }
+      const rawText = typeof res.text === "string" && res.text ? res.text : String(res.data || "");
+      const latestVersion = extractMetaVersion(rawText);
+      if (!latestVersion) {
+        return {
+          ok: false,
+          channel,
+          currentVersion,
+          latestVersion: null,
+          hasUpdate: false,
+          metaUrl,
+          downloadUrl,
+          error: "MISSING_VERSION_HEADER"
+        };
+      }
+      return {
+        ok: true,
+        channel,
+        currentVersion,
+        latestVersion,
+        hasUpdate: compareSemVer(latestVersion, currentVersion) > 0,
+        metaUrl,
+        downloadUrl
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        channel,
+        currentVersion,
+        latestVersion: null,
+        hasUpdate: false,
+        metaUrl,
+        downloadUrl,
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  }
   class FilterBar {
     constructor(host) {
       this.globalEventsBound = false;
@@ -6292,6 +6449,38 @@
       (_a = document.getElementById("my-bookmarks-btn")) == null ? void 0 : _a.addEventListener("click", (e) => {
         e.stopPropagation();
         this.host.onOpenBookmarks();
+      });
+      const versionBtn = document.getElementById("xflow-version-btn");
+      versionBtn == null ? void 0 : versionBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (versionBtn.dataset.checking === "1") return;
+        versionBtn.dataset.checking = "1";
+        const label = versionBtn.querySelector(".sidebar-version-label");
+        const defaultLabel = () => `v${getScriptVersion()} \xB7 ${t("checkUpdate")}`;
+        if (label) label.textContent = t("checkingUpdate");
+        void checkForUpdates().then((res) => {
+          versionBtn.dataset.checking = "0";
+          if (!res.ok) {
+            if (label) label.textContent = t("updateCheckFailed");
+            setTimeout(() => {
+              if (label) label.textContent = defaultLabel();
+            }, 2500);
+            return;
+          }
+          if (res.hasUpdate && res.latestVersion) {
+            if (label) label.textContent = defaultLabel();
+            showConfirmModal(
+              t("updateAvailableTitle"),
+              tFormat("updateAvailableMessage", { version: res.latestVersion }),
+              () => openExternalTab(res.downloadUrl)
+            );
+          } else {
+            if (label) label.textContent = `v${res.currentVersion} \xB7 ${t("upToDate")}`;
+            setTimeout(() => {
+              if (label) label.textContent = defaultLabel();
+            }, 2500);
+          }
+        });
       });
       this.ensureGlobalListeners();
     }
@@ -7078,6 +7267,8 @@
         }, 3e3);
         this.splashProgress(100);
         this.appRoot.dataset.xflowState = "ready";
+        perfMark("xf:sandbox-ready");
+        perfMeasure("xf:boot-duration", "xf:early-boot", "xf:sandbox-ready");
       } catch (e) {
         console.error("X-Flow Sandbox init error:", e);
         this.appRoot = this.appRoot || document.getElementById("xflow-app-root");
@@ -7306,12 +7497,13 @@
     window.__XFLOW_IS_ANIME__ = window.location.hostname.includes("anime");
     const _isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 0;
     initI18n();
+    perfMark("xf:early-boot");
     const _htmlContent = [
       "<head>",
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">',
       '<meta name="referrer" content="no-referrer">',
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; frame-src 'none'; connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://fonts.googleapis.com https://fonts.gstatic.com; img-src 'self' ${window.location.origin} https: data: blob:; media-src 'self' ${window.location.origin} https://video.twimg.com blob:; style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self' ${window.location.origin};">`,
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; frame-src 'none'; connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://raw.githubusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; img-src 'self' ${window.location.origin} https: data: blob:; media-src 'self' ${window.location.origin} https://video.twimg.com blob:; style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self' ${window.location.origin};">`,
       "<title>X-Flow</title>",
       '<style id="xflow-boot-style">',
       "body.xf-boot-body{margin:0;overflow:hidden;width:100dvw;height:100dvh;background:#0D0D12;}",
@@ -7435,7 +7627,7 @@
       if (!document.querySelector('meta[http-equiv="Content-Security-Policy"]')) {
         const csp = document.createElement("meta");
         csp.httpEquiv = "Content-Security-Policy";
-        csp.content = `default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; frame-src 'none'; connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://fonts.googleapis.com https://fonts.gstatic.com; img-src 'self' ${window.location.origin} https: data: blob:; media-src 'self' ${window.location.origin} https://video.twimg.com blob:; style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self' ${window.location.origin};`;
+        csp.content = `default-src 'self' 'unsafe-inline' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; frame-src 'none'; connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://raw.githubusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; img-src 'self' ${window.location.origin} https: data: blob:; media-src 'self' ${window.location.origin} https://video.twimg.com blob:; style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self' ${window.location.origin};`;
         document.head.appendChild(csp);
       }
       Sandbox._instance = null;

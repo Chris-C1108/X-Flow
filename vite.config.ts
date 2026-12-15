@@ -144,6 +144,7 @@ export default defineConfig(({ command }) => ({
           'truvaze.com',
           'twihub.net',
           'twihub.link',
+          'raw.githubusercontent.com',
           '*'
         ],
         grant: [

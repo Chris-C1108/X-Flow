@@ -1,6 +1,7 @@
 import { Sandbox } from './ui/Sandbox';
 import { initI18n, t } from './utils/i18n';
 import { escapeHtml } from './utils/Format';
+import { perfMark } from './utils/Perf';
 
 /**
  * X-Flow 页面接管 — 三层防御策略
@@ -139,6 +140,7 @@ const _isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini
                   (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 0);
 
 initI18n();
+perfMark('xf:early-boot');
 
 const _htmlContent = [
     '<head>',
@@ -150,7 +152,7 @@ const _htmlContent = [
         "default-src 'self' 'unsafe-inline' data: blob:; " +
         "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
         "frame-src 'none'; " +
-        `connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://fonts.googleapis.com https://fonts.gstatic.com; ` +
+        `connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://raw.githubusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; ` +
         `img-src 'self' ${window.location.origin} https: data: blob:; ` +
         `media-src 'self' ${window.location.origin} https://video.twimg.com blob:; ` +
         `style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; ` +
@@ -328,7 +330,7 @@ const _verifyAndRecover = () => {
         csp.content = "default-src 'self' 'unsafe-inline' data: blob:; " +
             "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
             "frame-src 'none'; " +
-            `connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://fonts.googleapis.com https://fonts.gstatic.com; ` +
+            `connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://raw.githubusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; ` +
             `img-src 'self' ${window.location.origin} https: data: blob:; ` +
             `media-src 'self' ${window.location.origin} https://video.twimg.com blob:; ` +
             `style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; ` +

@@ -10,6 +10,7 @@ import { t } from '../utils/i18n';
 import { openExternalTab } from '../utils/Dom';
 import { ProgressManager } from '../engine/ProgressManager';
 import { VolumeLeaseController } from '../engine/VolumeLease';
+import { perfMark, perfMeasure } from '../utils/Perf';
 
 export class TikTokMode {
     public isOpen: boolean = false;
@@ -128,6 +129,7 @@ export class TikTokMode {
     }
 
     public openModal(index: number, startTime?: number): void {
+        perfMark('xf:modal-open');
         this.ensureInDom();
         this.isOpen = true;
         this.modal.style.display = 'block';
@@ -147,6 +149,7 @@ export class TikTokMode {
         this.playCurrent();
         void this.pool.startPrefetching(this.currentIndex, 5, 800);
         this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
+        perfMeasure('xf:modal-open-ready', 'xf:modal-open');
     }
 
     public closeModal(): void {
@@ -289,6 +292,7 @@ export class TikTokMode {
     }
 
     private navigate(delta: number): void {
+        perfMark('xf:switch-start');
         this.clearPreloadTimer();
         const list = this.pool.getDataPool();
         if (!list.length) return;
@@ -313,6 +317,7 @@ export class TikTokMode {
 
         void this.loadNode(this.currentIndex);
         void this.pool.startPrefetching(this.currentIndex, 5, 800);
+        perfMeasure('xf:switch-duration', 'xf:switch-start');
         this.scheduleNeighborLoad(this.currentIndex + delta, this.currentIndex - delta);
 
         setTimeout(() => { if (this.isOpen) this.playCurrent(); }, 350);

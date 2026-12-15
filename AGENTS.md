@@ -39,7 +39,7 @@
    - 弹窗挂载优先探测 `document.querySelector('dialog[open]')` 继承 Top Layer；Light DOM `body > :not(...)` 规则必须豁免 `:not(xflow-confirm-dialog)`；Shadow DOM 外部交互判断使用 `e.composedPath()`。
    - 浮层外部点击关闭一律用 `click`（严禁 `pointerdown`/`touchstart` capture 防松手穿透），并在覆盖层阻断 `touch*/pointerdown/wheel` 冒泡。
 3. **CSS 与渲染治理**：
-   - 严禁引入 Tailwind CSS；保持原生现代 CSS + CSS Variables；遵守 `compliance-lint.mjs` 对 `!important`（棘轮 `<= 135`）与内联 `style=""`（棘轮 `<= 41`）的只减不增限制；动画与拖拽优先 GPU `transform: translate3d()` 与 `prefers-reduced-motion`。
+   - 严禁引入 Tailwind CSS；保持原生现代 CSS（Tokens/Core/Components/Responsive 8 分层）+ CSS Variables（`--z-*` 标尺）；遵守 `compliance-lint.mjs` 对 `!important`（棘轮 `<= 25`）与内联 `style=""`（棘轮 `<= 6`）的只减不增限制；动画与拖拽优先 GPU `transform: translate3d()` 与 `prefers-reduced-motion`。
 4. **双写存储与剪贴板单一入口**：
    - **存储**：跨域状态统一走 `src/engine/ReactiveStore.ts`（`GM_setValue` + `localStorage` `xflow_gm_bak_` 镜像双写、`get()` 穿透自愈、绝不提前 `return` 的对称双删 `remove()` 与 `GM_addValueChangeListener` 跨标签热同步）。
    - **剪贴板**：全项目复制统一调用 `src/utils/Clipboard.ts` `copyToClipboard()`，严禁在其他模块裸调 `navigator.clipboard.writeText`、`GM_setClipboard` 或 `execCommand('copy')`。
@@ -55,17 +55,17 @@ X-Flow/
 ├── .github/workflows/     # ci.yml (PR/Push), release.yml (v* Tag)
 ├── docs/                  # workflow-and-lessons.md, handoff/
 ├── scripts/               # bump-version.mjs, compliance-lint.mjs, ci-test.mjs, strip-comments.mjs
-├── tests/                 # run-all.mjs, semver-bump, storage-dual-write, clipboard (*.test.mjs)
+├── tests/                 # run-all.mjs + 10 suites (adapters, cache-manager, xss, i18n, semver, update...)
 ├── .agents/               # knowledge/ (Experience Index), skills/, todo/
 └── src/
-    ├── main.ts            # document-start 三层防御 + Layer 4 自愈
-    ├── api/               # ApiClient, CacheManager, CommentService, PoolManager, adapters/
-    ├── engine/            # ReactiveStore (双写/互愈/订阅), Storage, ProgressManager
-    ├── player/            # TikTokMode, VirtualList, GestureController
-    ├── runtime/           # adapter, userscriptAdapter, version (SCRIPT_VERSION), global.d.ts
-    ├── styles/            # player.css
-    ├── ui/                # Sandbox, Layout, Components, components/ConfirmModalElement.ts
-    └── utils/             # Clipboard, Dom, Format, Logger, i18n
+    ├── main.ts            # document-start 三层防御 + Layer 4 自愈 + xf:early-boot
+    ├── api/               # ApiClient, CacheManager (sessionStorage LRU), CommentService, PoolManager, adapters/
+    ├── engine/            # ReactiveStore, Storage, ProgressManager, VolumeLease (零轮询租约)
+    ├── player/            # TikTokMode, PlaybackControls, CommentDrawer, AuthorPanel, VirtualList, GestureController
+    ├── runtime/           # adapter, userscriptAdapter, updateChecker, version (SCRIPT_VERSION), global.d.ts
+    ├── styles/            # index.css, 00_tokens, 01_core, 02_components/, 03_responsive
+    ├── ui/                # Sandbox, Layout, CardPreview, FilterBar, BookmarksView, Components, ConfirmModalElement
+    └── utils/             # Clipboard, Dom (openExternalTab), Format (XSS/URL净化), Logger, Perf, i18n
 ```
 
 - **常用命令**：`npm run dev`（HMR 热加载）| `npm run bump` / `npm run bump:release` | `npm run typecheck` | `npm run build` | `npm run test` | `npm run lint:compliance` | **`npm run ci:check`**（提交/发版前必跑全项门禁）。
@@ -123,6 +123,7 @@ X-Flow/
 | 25 | media-grid, cache key, perPage, collision | Cache key must include `category` + `perPage`; avoid Hero(3) polluting grid(50) | [cache_key_per_page_collision.md](.agents/knowledge/cache_key_per_page_collision.md) |
 | 27 | twihub, cursor, detail, redirect | SvelteKit cursor pagination + lazy HTML detail parsing & redirect resolving | [twihub_api_and_details_lazy_load.md](.agents/knowledge/twihub_api_and_details_lazy_load.md) |
 | 29 | referrerpolicy, video, twimg, 403, buffer | 【TM-ONLY】 NEVER set `referrerpolicy` on `<video>` tag; rely on `<meta referrer>` | [video_tag_referrer_policy.md](.agents/knowledge/video_tag_referrer_policy.md) |
+| 34 | sessionStorage, LRU, CacheManager, XSS, sanitizeHttpUrl, innerHTML | Cache lists in `sessionStorage` LRU (<=20, not GM); sanitize all HTML/URL/CSS sinks | [cache_session_storage_and_xss_sanitization.md](.agents/knowledge/cache_session_storage_and_xss_sanitization.md) |
 
 ### 🚀 Deployment & Pages
 | ID | Trigger Keywords | Verdict | Knowledge File |

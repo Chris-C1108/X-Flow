@@ -13,7 +13,8 @@
 | **Phase 3** | 跨标签页响应式状态机 (ReactiveStore) | ✅ 完成 | `ReactiveStore.ts`、`GM_addValueChangeListener` 收藏/点赞多标签热同步 |
 | **Phase 4** | 独立组件 Shadow DOM 微前端隔离 | ✅ 完成 | Custom Element (`<xflow-confirm-dialog>`)、`adoptedStyleSheets` 强隔离 |
 | **Phase 5** | Agent 工程化闭环、SemVer、7重门禁与运行时加固 | ✅ 完成 | 修复确认框隐藏回归、统一 `Clipboard.ts`、双写自愈存储、`bump-version.mjs`、`ci-test.mjs`、4 项 SPA Skills 与 `<20KB AGENTS.md` |
-| **Phase 6** | 仓库 EOL/双分支收尾与 CSS/TS 渐进严控 | ⬜ 待开始 | 清理 CRLF 噪音、初始化 `dev` 分支、`strictNullChecks`/`noImplicitAny` 全量收紧、`player.css` 拆分减 `!important` |
+| **Phase 6** | 仓库 EOL/双分支收尾与 CSS/TS 渐进严控 (Stage A–C) | ✅ 完成 | 清理 CRLF/Python 残留、启用 `dev` 双分支、`CacheManager` 迁入 `sessionStorage` LRU、XSS/URL 净化、`strict: true`、CSS 8 层拆分（`!important` `135->10`、内联 `41->1`）、`TikTokMode`/`Layout` 解耦 |
+| **Phase 7** | 6 语种收口、移动精修、有声租约、性能埋点与自查更新 (Stage D–E) | ✅ 完成 | 6 语种 100% 键集对齐、`openExternalTab`、`VolumeLease` 5m 零轮询租约、`xf:*` Timing、`updateChecker` + 侧边栏更新入口、10 套单测全绿 |
 
 ---
 
@@ -67,8 +68,16 @@
 
 ---
 
-## Phase 6: 仓库 EOL / 双分支收尾与渐进严控 (Backlog)
+## Phase 6: 仓库 EOL / 双分支收尾与渐进严控 (Stage A–C, v6.3.5-beta.001 已完成)
 
-- [ ] **6.1 Git 环境整理与双轨分支初始化**：清理 Windows 复制残留 CRLF、合入 Phase 1–5 改动并创建远程 `dev` 分支启用 `dev` -> `dev:master` 双轨发版。
-- [ ] **6.2 TypeScript 全量严格收紧**：修复历史适配器与 `CacheManager.ts` / `userscriptAdapter.ts` 的 `noImplicitAny` 与 `strictNullChecks`，移除 `tsconfig.json` 中的两项宽松覆写。
-- [ ] **6.3 CSS 模块化与内联样式清零**：将 `src/styles/player.css` 按 Tokens/Core/Components/Responsive 拆层，持续压低 `!important`（基线 `135`）与模板内联 `style=""`（基线 `41`）。
+- [x] **6.1 Git 环境整理与双轨分支初始化 (Stage A)**：删除过期 Python 脚手架与 `.temp.cmd`，补全 `.gitignore`/`.gitattributes`（LF），`renormalize` 消除 CRLF，`v6.3.4` 合入 `master` 并创建推送 `dev`（开启 `6.3.5-beta.001`）。
+- [x] **6.2 存储迁移、XSS 防护与 TypeScript 全量严格收紧 (Stage B)**：`CacheManager` 迁入 `sessionStorage` + 20 桶 LRU 与真删；`Format.ts` 新增 `sanitizeHttpUrl` / `sanitizeCssUrl` 并全局净化；移除 `tsconfig.json` `noImplicitAny: false` / `strictNullChecks: false` 达成全量 strict 零报错。
+- [x] **6.3 CSS 8 层拆分与大文件拆解 (Stage C)**：`player.css` 拆分为 8 个模块化样式文件（`--z-*` 标尺），`compliance-lint.mjs` 棘轮收紧至 `!important <= 25`（实测 `10`）、内联 `style <= 6`（实测 `1`）；`TikTokMode.ts`（`580` 行）与 `Layout.ts`（`500` 行）解耦出 `PlaybackControls`、`CommentDrawer`、`AuthorPanel`、`CardPreview`、`FilterBar`、`BookmarksView`。
+
+---
+
+## Phase 7: 6 语种收口、移动端精修、有声租约与长效防线 (Stage D–E, v6.3.5-beta.001 已完成)
+
+- [x] **7.1 6 语种全量收口与外链/键盘精修 (Stage D1–D2)**：`i18n.ts` 6 语种键集 100% 对齐、`formatCount()` 本地化含日语 `億`/`万`、`openExternalTab()` 优先 `GM_openInTab` 防拦截、`CommentDrawer` 维持 `visualViewport` 避让与黑洞穿透拦截。
+- [x] **7.2 多标签零轮询有声租约 (Stage D3)**：新增 `src/engine/VolumeLease.ts` 与 `tests/volume-lease.test.mjs`，实现 5 分钟跨标签静默衰减与活跃播放自治豁免。
+- [x] **7.3 `xf:*` 性能埋点、SemVer 自查更新与文档收尾 (Stage E)**：新增 `src/utils/Perf.ts` 与 `src/runtime/updateChecker.ts`、侧边栏版本查更按钮、`tests/update-checker.test.mjs`，并更新 `AGENTS.md`、`.agents/knowledge/`（#34）与 `docs/handoff/`。

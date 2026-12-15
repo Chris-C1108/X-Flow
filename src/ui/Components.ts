@@ -1,6 +1,7 @@
 import { FilterGroup, FilterOption } from '../api/adapters/SiteAdapter';
 import { escapeHtml, sanitizeHttpUrl } from '../utils/Format';
 import { t, tLabel, getLang, LANG_NAMES, LangCode } from '../utils/i18n';
+import { getScriptVersion } from '../runtime/version';
 
 export const DEFAULT_FILTER_GROUPS: FilterGroup[] = [
     {
@@ -76,6 +77,10 @@ export const Components = {
                     <button type="button" class="nav-item ${isBookmarksActive ? 'active' : ''}" id="my-bookmarks-btn" tabindex="0">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15-5-2.18L7 18V5h10v13z"/></svg>
                         <span class="nav-item-label">${escapeHtml(t('myBookmarks'))}</span>
+                    </button>
+                    <button type="button" class="nav-item sidebar-version-btn" id="xflow-version-btn" tabindex="0">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+                        <span class="nav-item-label sidebar-version-label">v${escapeHtml(getScriptVersion())} · ${escapeHtml(t('checkUpdate'))}</span>
                     </button>
                 </nav>
             </aside>

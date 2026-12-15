@@ -1,8 +1,10 @@
 import { FilterGroup, FilterOption } from '../api/adapters/SiteAdapter';
 import { getGroupTitle } from './Components';
 import { escapeHtml } from '../utils/Format';
-import { openExternalTab } from '../utils/Dom';
-import { t, tLabel, setLang, LangCode } from '../utils/i18n';
+import { openExternalTab, showConfirmModal } from '../utils/Dom';
+import { t, tFormat, tLabel, setLang, LangCode } from '../utils/i18n';
+import { checkForUpdates } from '../runtime/updateChecker';
+import { getScriptVersion } from '../runtime/version';
 
 export interface FilterBarHost {
     getActiveFilters: () => FilterGroup[];
@@ -143,6 +145,35 @@ export class FilterBar {
         document.getElementById('my-bookmarks-btn')?.addEventListener('click', (e) => {
             e.stopPropagation();
             this.host.onOpenBookmarks();
+        });
+
+        const versionBtn = document.getElementById('xflow-version-btn') as HTMLButtonElement | null;
+        versionBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (versionBtn.dataset.checking === '1') return;
+            versionBtn.dataset.checking = '1';
+            const label = versionBtn.querySelector('.sidebar-version-label');
+            const defaultLabel = () => `v${getScriptVersion()} · ${t('checkUpdate')}`;
+            if (label) label.textContent = t('checkingUpdate');
+            void checkForUpdates().then((res) => {
+                versionBtn.dataset.checking = '0';
+                if (!res.ok) {
+                    if (label) label.textContent = t('updateCheckFailed');
+                    setTimeout(() => { if (label) label.textContent = defaultLabel(); }, 2500);
+                    return;
+                }
+                if (res.hasUpdate && res.latestVersion) {
+                    if (label) label.textContent = defaultLabel();
+                    showConfirmModal(
+                        t('updateAvailableTitle'),
+                        tFormat('updateAvailableMessage', { version: res.latestVersion }),
+                        () => openExternalTab(res.downloadUrl),
+                    );
+                } else {
+                    if (label) label.textContent = `v${res.currentVersion} · ${t('upToDate')}`;
+                    setTimeout(() => { if (label) label.textContent = defaultLabel(); }, 2500);
+                }
+            });
         });
 
         this.ensureGlobalListeners();
