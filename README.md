@@ -1,7 +1,7 @@
 # X-Flow (极境流媒体排行榜 v6 Pro)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-6.3.5-blue.svg?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/Version-6.3.6--beta.001-blue.svg?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/Platform-Tampermonkey-red.svg?style=flat-square" alt="Platform">
   <img src="https://img.shields.io/badge/License-Apache--2.0-green.svg?style=flat-square" alt="License">
 </p>

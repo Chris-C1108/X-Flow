@@ -4,15 +4,15 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.5
+// @version            6.3.6-beta.001
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-TW  TikTok風格上下滑動切換，PC/移動端雙端適配，縮略圖先行載入、進度指示、點讚、只看未讀、循環播放、長按倍速、廣告/彈窗/重新導向屏蔽
 // @description:en     TikTok-style vertical video browsing experience, optimized for PC/Mobile, preloads, speed control and anti-redirects.
 // @license            Apache-2.0
-// @downloadURL        https://raw.githubusercontent.com/Chris-C1108/X-Flow/master/dist/userscript/x-flow.user.js
-// @updateURL          https://raw.githubusercontent.com/Chris-C1108/X-Flow/master/dist/userscript/x-flow.meta.js
+// @downloadURL        https://raw.githubusercontent.com/Chris-C1108/X-Flow/dev/dist/userscript/x-flow.user.js
+// @updateURL          https://raw.githubusercontent.com/Chris-C1108/X-Flow/dev/dist/userscript/x-flow.meta.js
 // @match              *://pektino.com/*
 // @match              *://*.pektino.com/*
 // @match              *://x-ero-anime.com/*
