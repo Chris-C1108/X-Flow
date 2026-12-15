@@ -11,3 +11,4 @@ declare const GM_removeValueChangeListener: (listenerId: number) => void;
 declare const GM_deleteValue: (key: string) => void;
 declare const GM_setClipboard: (data: string, info?: any) => void;
 declare const GM_openInTab: (url: string, options?: any) => void;
+declare const GM_addStyle: ((css: string) => void) | undefined;

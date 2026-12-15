@@ -24,6 +24,21 @@ const _clearEarlyBootArtifacts = () => {
     document.getElementById('xflow-preboot-veil-style')?.remove();
 };
 
+const _CF_CHALLENGE_SELECTOR =
+    '#challenge-form,#cf-challenge-running,#challenge-running,#challenge-stage,#turnstile-wrapper,.cf-browser-verification,input[name="cf_chl_tk"],form[action*="__cf_chl_"],script[src*="/cdn-cgi/challenge-platform/"],script[src*="challenges.cloudflare.com/turnstile"]';
+
+const _isCloudflareChallenge = (): boolean => {
+    const title = String(document.title || '').trim();
+    return Boolean(
+        (window as any)._cf_chl_opt ||
+        title === 'Just a moment...' ||
+        title === '请稍候...' ||
+        title === 'Attention Required! | Cloudflare' ||
+        title === 'Checking your browser...' ||
+        (typeof document.querySelector === 'function' && document.querySelector(_CF_CHALLENGE_SELECTOR))
+    );
+};
+
 const _appRoot = document.getElementById('xflow-app-root');
 const _appHealthy = !!_appRoot?.querySelector('.app-layout') && _appRoot?.dataset.xflowState === 'ready';
 const _hasInitFlag = !!(window as any).__XFLOW_INIT__;
@@ -50,14 +65,7 @@ if (_hasInitFlag && (_appHealthy || _isBooting)) {
         throw new Error('X-Flow: Aborted on xiaohuangniao.me');
     }
 
-    const _html = document.documentElement ? document.documentElement.innerHTML : '';
-    const _isCf = (window as any)._cf_chl_opt || 
-                  document.title === 'Just a moment...' || 
-                  document.title === '请稍候...' ||
-                  _html.indexOf('_cf_chl_opt') !== -1 || 
-                  (_html.indexOf('cf-challenge') !== -1 && _html.indexOf('challenge-form') !== -1);
-
-    if (_isCf) {
+    if (_isCloudflareChallenge()) {
         console.warn('X-Flow: Cloudflare challenge page detected, aborting takeover.');
         _clearEarlyBootArtifacts();
         const root = document.documentElement;
@@ -207,13 +215,13 @@ const _htmlContent = [
 ].join('');
 
 const _writeCleanInnerHtml = () => {
-    try { window.stop(); } catch (_) {}
     const rootEl = document.documentElement;
-    if (rootEl) {
-        rootEl.innerHTML = _htmlContent;
-        return true;
+    if (!rootEl) return false;
+    if (document.readyState !== 'complete') {
+        try { window.stop(); } catch (_) {}
     }
-    return false;
+    rootEl.innerHTML = _htmlContent;
+    return true;
 };
 
 const _applyCleanSlate = (onReady: () => void) => {
@@ -224,28 +232,53 @@ const _applyCleanSlate = (onReady: () => void) => {
         }
 
         let applied = false;
+        let docObserver: MutationObserver | null = null;
+        let pollTimer: ReturnType<typeof setInterval> | null = null;
+        let stopPollTimer: ReturnType<typeof setTimeout> | null = null;
+        const cleanupWaiters = () => {
+            docObserver?.disconnect();
+            docObserver = null;
+            if (pollTimer !== null) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
+            if (stopPollTimer !== null) {
+                clearTimeout(stopPollTimer);
+                stopPollTimer = null;
+            }
+        };
         const applyOnce = () => {
             if (applied) return false;
             if (_writeCleanInnerHtml()) {
                 applied = true;
+                cleanupWaiters();
                 onReady();
                 return true;
             }
             return false;
         };
         try {
-            const docObserver = new MutationObserver(() => {
-                if (applyOnce()) docObserver.disconnect();
+            docObserver = new MutationObserver(() => {
+                applyOnce();
             });
             docObserver.observe(document, { childList: true });
-            window.addEventListener('DOMContentLoaded', () => {
-                if (applyOnce()) docObserver.disconnect();
-            }, { once: true });
-        } catch (_) {
+        } catch (_) {}
+        try {
+            pollTimer = setInterval(() => {
+                applyOnce();
+            }, 20);
+            stopPollTimer = setTimeout(() => {
+                if (pollTimer !== null) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                }
+            }, 3000);
+        } catch (_) {}
+        try {
             window.addEventListener('DOMContentLoaded', () => {
                 applyOnce();
             }, { once: true });
-        }
+        } catch (_) {}
         return;
     }
 

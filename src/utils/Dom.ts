@@ -52,6 +52,15 @@ export function openExternalTab(rawUrl: string): boolean {
             GM_openInTab(safeUrl, { active: true, insert: true });
             return true;
         } catch {
+            // fall through to GM.openInTab fallback
+        }
+    }
+
+    if (typeof GM !== 'undefined' && GM && typeof GM.openInTab === 'function') {
+        try {
+            GM.openInTab(safeUrl, { active: true, insert: true });
+            return true;
+        } catch {
             // fall through to window.open fallback
         }
     }

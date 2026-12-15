@@ -18,10 +18,38 @@ const parseStorageValue = <T>(raw: unknown, fallback: T): T => {
     }
 };
 
+const resolveGmXmlHttpRequest = () => {
+    if (typeof GM_xmlhttpRequest === 'function') {
+        return GM_xmlhttpRequest;
+    }
+    if (typeof GM !== 'undefined' && GM && typeof GM.xmlHttpRequest === 'function') {
+        return GM.xmlHttpRequest.bind(GM);
+    }
+    return null;
+};
+
+const resolveNativeFetch = () => {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+        return window.fetch.bind(window);
+    }
+    if (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function') {
+        return globalThis.fetch.bind(globalThis);
+    }
+    if (typeof fetch === 'function') {
+        return fetch;
+    }
+    return null;
+};
+
 const gmRequest = <T = unknown>(options: HttpRequestOptions): Promise<HttpResponse<T>> => {
     return new Promise((resolve, reject) => {
+        const gmXhr = resolveGmXmlHttpRequest();
+        if (!gmXhr) {
+            reject(new Error('GM_xmlhttpRequest is unavailable'));
+            return;
+        }
         try {
-            GM_xmlhttpRequest({
+            gmXhr({
                 method: options.method,
                 url: options.url,
                 headers: options.headers,
@@ -29,14 +57,29 @@ const gmRequest = <T = unknown>(options: HttpRequestOptions): Promise<HttpRespon
                 responseType: options.responseType === 'json' ? 'json' : undefined,
                 timeout: options.timeoutMs,
                 onload: (res: { status: number; response: unknown; responseText?: string; finalUrl?: string }) => {
+                    const text = res.responseText || (typeof res.response === 'string' ? res.response : '');
+                    let data: unknown = text;
+                    if (options.responseType === 'json') {
+                        if (res.response !== null && typeof res.response === 'object') {
+                            data = res.response;
+                        } else if (text) {
+                            try {
+                                data = JSON.parse(text);
+                            } catch {
+                                data = res.response ?? text;
+                            }
+                        } else {
+                            data = res.response;
+                        }
+                    }
                     resolve({
                         status: res.status,
-                        data: (options.responseType === 'json' ? res.response : res.responseText) as T,
-                        text: res.responseText || '',
+                        data: data as T,
+                        text,
                         finalUrl: res.finalUrl,
                     });
                 },
-                onerror: (err: { error?: unknown }) => reject(new Error(`GM_xmlhttpRequest failed: ${err.error || 'Network error'}`)),
+                onerror: (err: { error?: unknown }) => reject(new Error(`GM_xmlhttpRequest failed: ${err?.error || 'Network error'}`)),
                 ontimeout: () => reject(new Error(`Request timeout after ${options.timeoutMs || 0}ms`)),
             });
         } catch (error) {
@@ -69,6 +112,10 @@ export const userscriptAdapter: RuntimeAdapter = {
 
             if (isSameOrigin) {
                 // Use native fetch to automatically inherit cookies (like cf_clearance) and bypass Cloudflare Turnstile/WAF
+                const fetchFn = resolveNativeFetch();
+                if (!fetchFn) {
+                    return gmRequest<T>(options);
+                }
                 const fetchOpts: RequestInit = {
                     method: options.method,
                     headers: options.headers as HeadersInit,
@@ -78,26 +125,29 @@ export const userscriptAdapter: RuntimeAdapter = {
                     fetchOpts.body = options.body;
                 }
 
-                return fetch(options.url, fetchOpts).then(async (res) => {
-                    const text = await res.text();
-                    let data: any = text;
-                    if (options.responseType === 'json') {
-                        try {
-                            data = JSON.parse(text);
-                        } catch {
-                            // Suppress parse error and fall back to raw text
+                return Promise.resolve()
+                    .then(() => fetchFn(options.url, fetchOpts))
+                    .then(async (res) => {
+                        const text = await res.text();
+                        let data: any = text;
+                        if (options.responseType === 'json') {
+                            try {
+                                data = JSON.parse(text);
+                            } catch {
+                                // Suppress parse error and fall back to raw text
+                            }
                         }
-                    }
-                    return {
-                        status: res.status,
-                        data: data as T,
-                        text: text,
-                        finalUrl: res.url,
-                    };
-                }).catch((err) => {
-                    console.warn(`X-Flow: Native fetch failed, falling back to GM_xmlhttpRequest`, err);
-                    return gmRequest<T>(options);
-                });
+                        return {
+                            status: res.status,
+                            data: data as T,
+                            text: text,
+                            finalUrl: res.url,
+                        };
+                    })
+                    .catch((err) => {
+                        console.warn(`X-Flow: Native fetch failed, falling back to GM_xmlhttpRequest`, err);
+                        return gmRequest<T>(options);
+                    });
             }
 
             return gmRequest<T>(options);

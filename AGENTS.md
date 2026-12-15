@@ -102,6 +102,7 @@ X-Flow/
 | 30 | about:blank, mobile, document.open, null origin | 【TM-ONLY】 Mobile WebKit resets URL to `about:blank` on `document.open()`; use `innerHTML` | [mobile_about_blank_takeover_bypass.md](.agents/knowledge/mobile_about_blank_takeover_bypass.md) |
 | 31 | active class, transition, modal, offsetHeight | Trigger reflow (`offsetHeight` / `rAF`) before adding active class on display-toggled nodes | [modal_active_transition_hook.md](.agents/knowledge/modal_active_transition_hook.md) |
 | 32 | Shadow DOM, xflow-confirm-dialog, body > :not, modal hidden | 【TM-ONLY】 Exempt Custom Element Shadow Hosts in Light DOM `display:none !important` rules | [shadow_host_light_dom_hide_trap.md](.agents/knowledge/shadow_host_light_dom_hide_trap.md) |
+| 35 | Stay, Safari, iOS, Cloudflare, _cf_chl_opt, script tag, innerHTML | 【TM-ONLY】 Detect Cloudflare via DOM selectors/runtime globals, NEVER scan `documentElement.innerHTML` (self-aborts `<script>` injections) | [stay_script_tag_self_cf_abort.md](.agents/knowledge/stay_script_tag_self_cf_abort.md) |
 
 ### 🛠️ Build, Versioning & Syntax
 | ID | Trigger Keywords | Verdict | Knowledge File |

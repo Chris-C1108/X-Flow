@@ -8,14 +8,17 @@ import path from 'path';
 const earlyBootstrapBanner = `;(() => {
   try {
     if (window.self !== window.top) return;
-    const html = document.documentElement ? document.documentElement.innerHTML : '';
-    if (
+    const cfSelector = '#challenge-form,#cf-challenge-running,#challenge-running,#challenge-stage,#turnstile-wrapper,.cf-browser-verification,input[name="cf_chl_tk"],form[action*="__cf_chl_"],script[src*="/cdn-cgi/challenge-platform/"],script[src*="challenges.cloudflare.com/turnstile"]';
+    const title = String(document.title || '').trim();
+    const isCf = Boolean(
       window._cf_chl_opt ||
-      document.title === 'Just a moment...' ||
-      document.title === '请稍候...' ||
-      html.indexOf('_cf_chl_opt') !== -1 ||
-      (html.indexOf('cf-challenge') !== -1 && html.indexOf('challenge-form') !== -1)
-    ) {
+      title === 'Just a moment...' ||
+      title === '请稍候...' ||
+      title === 'Attention Required! | Cloudflare' ||
+      title === 'Checking your browser...' ||
+      (typeof document.querySelector === 'function' && document.querySelector(cfSelector))
+    );
+    if (isCf) {
       console.log('X-Flow: Cloudflare challenge detected, skipping preboot banner');
       return;
     }
@@ -52,6 +55,7 @@ function postBuildUserscriptPlugin() {
       const header = headerMatch ? headerMatch[1].trimEnd() : '';
       const body = headerMatch ? fileContent.slice(headerMatch[0].length) : fileContent;
       let stripped = transformSync(body, {
+        target: 'es2020',
         legalComments: 'none',
         minifyWhitespace: false,
         minifyIdentifiers: false,
@@ -72,6 +76,7 @@ function postBuildUserscriptPlugin() {
 
 export default defineConfig(({ command }) => ({
   build: {
+    target: 'es2020',
     sourcemap: false,
     minify: false,
     outDir: 'dist/userscript',
@@ -152,15 +157,20 @@ export default defineConfig(({ command }) => ({
         ],
         grant: [
           'GM_xmlhttpRequest',
+          'GM.xmlHttpRequest',
           'GM_setValue',
           'GM_getValue',
           'GM_deleteValue',
           'GM_setClipboard',
+          'GM.setClipboard',
           'GM_openInTab',
+          'GM.openInTab',
+          'GM_addStyle',
           'GM_addValueChangeListener',
           'GM_removeValueChangeListener',
         ],
         "run-at": 'document-start',
+        "inject-into": 'auto',
         noframes: true,
       },
     }),

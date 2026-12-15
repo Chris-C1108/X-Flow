@@ -4,9 +4,13 @@
     --bg-surface: #151519;
     --bg-surface-hover: #1C1C22;
     --bg-glass: rgba(18, 18, 22, 0.7);
+    --accent-primary: #e03e9d;
     --accent-primary: oklch(60% 0.18 330);
+    --accent-subtle: rgba(224, 62, 157, 0.10);
     --accent-subtle: oklch(60% 0.18 330 / 0.10);
+    --accent-cyan: #57b9cc;
     --accent-cyan: oklch(72% 0.10 220);
+    --accent-cyan-subtle: rgba(87, 185, 204, 0.10);
     --accent-cyan-subtle: oklch(72% 0.10 220 / 0.10);
     --theme-accent: var(--accent-primary);
     --theme-accent-subtle: var(--accent-subtle);

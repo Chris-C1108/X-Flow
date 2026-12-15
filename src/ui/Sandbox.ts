@@ -100,7 +100,7 @@ export class Sandbox {
 
             const fontLink = document.createElement('link');
             fontLink.rel = 'stylesheet';
-            fontLink.href = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Syne:wght@500;700;800&display=swap';
+            fontLink.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Syne:wght@500;700;800&display=swap';
             fontLink.media = 'print';
             fontLink.onload = function() {
                 // @ts-ignore
@@ -226,8 +226,18 @@ export class Sandbox {
             const probeVideo = (): Promise<boolean> => {
                 return new Promise((resolve) => {
                     const timer = setTimeout(() => resolve(false), TIMEOUT);
+                    const gmXhr = typeof GM_xmlhttpRequest === 'function'
+                        ? GM_xmlhttpRequest
+                        : (typeof GM !== 'undefined' && GM && typeof GM.xmlHttpRequest === 'function'
+                            ? GM.xmlHttpRequest.bind(GM)
+                            : null);
+                    if (!gmXhr) {
+                        clearTimeout(timer);
+                        resolve(false);
+                        return;
+                    }
                     try {
-                        GM_xmlhttpRequest({
+                        gmXhr({
                             method: 'HEAD',
                             url: 'https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/270x480/probe.mp4?' + Date.now(),
                             timeout: TIMEOUT,

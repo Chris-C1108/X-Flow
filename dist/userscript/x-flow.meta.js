@@ -4,7 +4,7 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.5-beta.003
+// @version            6.3.5-beta.004
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
@@ -55,6 +55,10 @@
 // @connect            twihub.link
 // @connect            raw.githubusercontent.com
 // @connect            *
+// @grant              GM.openInTab
+// @grant              GM.setClipboard
+// @grant              GM.xmlHttpRequest
+// @grant              GM_addStyle
 // @grant              GM_addValueChangeListener
 // @grant              GM_deleteValue
 // @grant              GM_getValue
@@ -64,6 +68,7 @@
 // @grant              GM_setClipboard
 // @grant              GM_setValue
 // @grant              GM_xmlhttpRequest
+// @inject-into        auto
 // @run-at             document-start
 // @noframes
 // ==/UserScript==

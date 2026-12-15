@@ -73,15 +73,18 @@ function createSandboxContext({
     documentElementNull = false,
     customElementsNull = false,
     freezeGlobals = false,
+    initialDocHtml = '',
+    cfDomMatch = false,
 } = {}) {
     const timers = new Set();
     let timerSeq = 1;
     let activeParserAborted = false;
     let writtenHtml = '';
+    let innerHtmlWritten = '';
     let hasWrittenAppRoot = false;
 
-    function createMockElement(tag = 'div') {
-        let htmlVal = '';
+    function createMockElement(tag = 'div', initialHtml = '') {
+        let htmlVal = String(initialHtml || '');
         const el = {
             tagName: String(tag).toUpperCase(),
             id: '',
@@ -91,6 +94,7 @@ function createSandboxContext({
             set innerHTML(v) {
                 htmlVal = String(v);
                 if (this.tagName === 'HTML' && htmlVal.includes('xflow-app-root')) {
+                    innerHtmlWritten = htmlVal;
                     hasWrittenAppRoot = true;
                 }
             },
@@ -144,7 +148,7 @@ function createSandboxContext({
 
     const headEl = createMockElement('head');
     const bodyEl = createMockElement('body');
-    const docEl = createMockElement('html');
+    const docEl = createMockElement('html', initialDocHtml);
     const appRootEl = createMockElement('div');
     appRootEl.id = 'xflow-app-root';
 
@@ -190,6 +194,7 @@ function createSandboxContext({
             return null;
         },
         querySelector(sel) {
+            if (cfDomMatch && typeof sel === 'string' && sel.includes('#challenge-form')) return {};
             if (sel === '#xflow-app-root' && hasWrittenAppRoot) return appRootEl;
             return null;
         },
@@ -288,7 +293,7 @@ function createSandboxContext({
     return {
         sandbox,
         cleanup: () => timers.clear(),
-        getState: () => ({ activeParserAborted, writtenHtml, hasWrittenAppRoot, readyState: documentMock.readyState }),
+        getState: () => ({ activeParserAborted, writtenHtml, innerHtmlWritten, hasWrittenAppRoot, readyState: documentMock.readyState }),
     };
 }
 
@@ -341,6 +346,27 @@ runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
         }
     }
 
+    // Case B2: Cloudflare DOM 选择器匹配时也必须中止接管
+    {
+        const { sandbox, cleanup } = createSandboxContext({ title: 'Truvaze', cfDomMatch: true });
+        try {
+            vm.createContext(sandbox);
+            let threwExpected = false;
+            try {
+                vm.runInContext(code, sandbox);
+            } catch (err) {
+                if (String(err?.message).includes('Cloudflare challenge')) {
+                    threwExpected = true;
+                } else {
+                    throw err;
+                }
+            }
+            if (!threwExpected) throw new Error('Cloudflare DOM 选择器守卫未按预期中止接管！');
+        } finally {
+            cleanup();
+        }
+    }
+
     // Case C: 桌面端顶层窗口冷启动必须不被 window.stop() 阻断 document.write()
     {
         const { sandbox, cleanup, getState } = createSandboxContext({ isIframe: false, title: 'Truvaze', hostname: 'truvaze.com' });
@@ -359,9 +385,9 @@ runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
         }
     }
 
-    // Case D: 移动端超早期 documentElement=null 启动不得抛出未捕获异常
+    // Case D: 移动端超早期 documentElement=null 启动不得抛出未捕获异常且不得提前调用 window.stop()
     {
-        const { sandbox, cleanup } = createSandboxContext({
+        const { sandbox, cleanup, getState } = createSandboxContext({
             isIframe: false,
             title: 'Truvaze',
             hostname: 'truvaze.com',
@@ -373,6 +399,9 @@ runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
             vm.runInContext(code, sandbox);
             if (!sandbox.window.__XFLOW_INIT__) {
                 throw new Error('移动端早期启动未设置 __XFLOW_INIT__ 标记！');
+            }
+            if (getState().activeParserAborted) {
+                throw new Error('documentElement 为 null 时提前调用 window.stop() 导致解析器被中止！');
             }
         } finally {
             cleanup();
@@ -395,6 +424,30 @@ runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
             vm.runInContext(code, sandbox);
             if (!sandbox.window.__XFLOW_INIT__) {
                 throw new Error('Safari 隔离世界加固测试未设置 __XFLOW_INIT__ 标记！');
+            }
+        } finally {
+            cleanup();
+        }
+    }
+
+    // Case F: iOS Stay <script> 标签页内注入（documentElement.innerHTML 含脚本自身文本）绝不可自检误判 Cloudflare
+    {
+        const { sandbox, cleanup, getState } = createSandboxContext({
+            isIframe: false,
+            title: 'X(Twitter)無料エロ動画保存ランキング',
+            hostname: 'truvaze.com',
+            isMobile: true,
+            initialDocHtml: `<head><script>${code}</script></head><body><div id="__next">Host</div></body>`,
+        });
+        try {
+            vm.createContext(sandbox);
+            vm.runInContext(code, sandbox);
+            if (!sandbox.window.__XFLOW_INIT__) {
+                throw new Error('Stay <script> 标签注入场景下未完成初始化！');
+            }
+            const st = getState();
+            if (!st.hasWrittenAppRoot || !st.innerHtmlWritten.includes('id="xflow-app-root"') || !st.innerHtmlWritten.includes('Content-Security-Policy')) {
+                throw new Error('Stay <script> 标签注入场景下未能替换移动端 DOM 并写入 CSP！');
             }
         } finally {
             cleanup();
