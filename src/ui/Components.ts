@@ -1,4 +1,5 @@
-import { FilterGroup } from '../api/adapters/SiteAdapter';
+import { FilterGroup, FilterOption } from '../api/adapters/SiteAdapter';
+import { escapeHtml, sanitizeHttpUrl } from '../utils/Format';
 import { t, tLabel, getLang, LANG_NAMES, LangCode } from '../utils/i18n';
 
 export const DEFAULT_FILTER_GROUPS: FilterGroup[] = [
@@ -46,11 +47,11 @@ export const Components = {
             const icon = opt.icon || `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>`;
             return `
                 <button type="button" class="nav-item ${activeClass}" 
-                        data-filter-group="${primaryGroup.id}" 
-                        data-filter-value="${opt.id}" 
+                        data-filter-group="${escapeHtml(primaryGroup.id)}" 
+                        data-filter-value="${escapeHtml(opt.id)}" 
                         tabindex="0">
                     ${icon}
-                    <span class="nav-item-label">${tLabel(opt.label)}</span>
+                    <span class="nav-item-label">${escapeHtml(tLabel(opt.label))}</span>
                 </button>
             `;
         }).join('');
@@ -60,21 +61,21 @@ export const Components = {
                 <div class="sidebar-head">
                     <div class="brand">
                         <svg viewBox="0 0 24 24" width="28" height="28" fill="url(#brand-grad)" aria-hidden="true"><defs><linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00F0FF"/><stop offset="100%" stop-color="#FF1053"/></linearGradient></defs><path d="M12 2L2 22h20L12 2zm0 6l6 12H6l6-12z"/></svg>
-                        <span class="brand-text">${t('brand')}</span>
+                        <span class="brand-text">${escapeHtml(t('brand'))}</span>
                     </div>
-                    <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" aria-label="${t('collapseSidebar')}" aria-expanded="true" title="${t('collapseSidebar')}">
+                    <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" aria-label="${escapeHtml(t('collapseSidebar'))}" aria-expanded="true" title="${escapeHtml(t('collapseSidebar'))}">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
                     </button>
                 </div>
-                <nav class="nav-group" aria-label="${getGroupTitle(primaryGroup)}">
-                    <div class="nav-title">${getGroupTitle(primaryGroup)}</div>
+                <nav class="nav-group" aria-label="${escapeHtml(getGroupTitle(primaryGroup))}">
+                    <div class="nav-title">${escapeHtml(getGroupTitle(primaryGroup))}</div>
                     <div class="nav-items-scroll">${itemsHtml}</div>
                 </nav>
                 <div class="sidebar-divider" style="height: 1px; background: rgba(255,255,255,0.06); margin: 12px 16px;"></div>
                 <nav class="nav-group" aria-label="Library">
                     <button type="button" class="nav-item ${isBookmarksActive ? 'active' : ''}" id="my-bookmarks-btn" tabindex="0">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15-5-2.18L7 18V5h10v13z"/></svg>
-                        <span class="nav-item-label">${t('myBookmarks')}</span>
+                        <span class="nav-item-label">${escapeHtml(t('myBookmarks'))}</span>
                     </button>
                 </nav>
             </aside>
@@ -114,14 +115,15 @@ export const Components = {
 
         const listItems = sites.map(s => {
             const isActive = isMatch(s);
-            return `<a href="${s.url}" class="site-dd-item ${isActive ? 'active' : ''}" target="_blank" rel="noopener">${s.name}</a>`;
+            const safeUrl = sanitizeHttpUrl(s.url);
+            return `<a href="${escapeHtml(safeUrl || '#')}" class="site-dd-item ${isActive ? 'active' : ''}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>`;
         }).join('');
 
         return `
             <div class="site-switch-wrap" id="site-switch-wrap">
                 <button type="button" class="site-switch-btn" id="site-switch-btn" aria-label="Switch Site">
                     <svg class="switch-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0-2-.9-2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>
-                    <span class="switch-label">${currentSiteName}</span>
+                    <span class="switch-label">${escapeHtml(currentSiteName)}</span>
                     <svg class="arrow-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
                 </button>
                 <div class="site-switch-dropdown" id="site-switch-dropdown">
@@ -137,12 +139,12 @@ export const Components = {
         
         const listItems = (Object.keys(LANG_NAMES) as LangCode[]).map(l => {
             const isActive = l === lang;
-            return `<button type="button" class="site-dd-item ${isActive ? 'active' : ''}" data-lang="${l}">${LANG_NAMES[l]}</button>`;
+            return `<button type="button" class="site-dd-item ${isActive ? 'active' : ''}" data-lang="${escapeHtml(l)}">${escapeHtml(LANG_NAMES[l])}</button>`;
         }).join('');
 
         return `
             <div class="site-switch-wrap lang-switch-wrap" id="lang-switch-wrap">
-                <button type="button" class="site-switch-btn lang-icon-btn" id="lang-switch-btn" aria-label="Switch Language" title="${langName}">
+                <button type="button" class="site-switch-btn lang-icon-btn" id="lang-switch-btn" aria-label="Switch Language" title="${escapeHtml(langName)}">
                     <svg class="switch-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="margin: 0;"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
                 </button>
                 <div class="site-switch-dropdown" id="lang-switch-dropdown">
@@ -165,7 +167,7 @@ export const Components = {
             primaryActiveId = activeParams[primaryGroup.id] || primaryGroup.options[0]?.id;
             mobileRangeItems = primaryGroup.options.map(opt => {
                 const activeClass = opt.id === primaryActiveId ? 'active' : '';
-                return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${primaryGroup.id}" data-filter-value="${opt.id}">${tLabel(opt.label)}</button>`;
+                return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${escapeHtml(primaryGroup.id)}" data-filter-value="${escapeHtml(opt.id)}">${escapeHtml(tLabel(opt.label))}</button>`;
             }).join('');
         }
 
@@ -179,10 +181,10 @@ export const Components = {
                 const icon = opt.icon || '';
                 return `
                     <button type="button" class="sort-btn ${activeClass}" 
-                            data-filter-group="${secondaryGroup.id}" 
-                            data-filter-value="${opt.id}" 
+                            data-filter-group="${escapeHtml(secondaryGroup.id)}" 
+                            data-filter-value="${escapeHtml(opt.id)}" 
                             tabindex="0">
-                        ${icon} ${tLabel(opt.label)}
+                        ${icon} ${escapeHtml(tLabel(opt.label))}
                     </button>
                 `;
             }).join('');
@@ -193,10 +195,10 @@ export const Components = {
         if (filters[1]) {
             const group = filters[1];
             const activeId = activeParams[group.id] || group.options[0]?.id;
-            mobileSortItems += `<div style="font-size: 11px; color: var(--text-400); padding: 8px 16px 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${getGroupTitle(group)}</div>`;
+            mobileSortItems += `<div style="font-size: 11px; color: var(--text-400); padding: 8px 16px 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${escapeHtml(getGroupTitle(group))}</div>`;
             mobileSortItems += group.options.map(opt => {
                 const activeClass = opt.id === activeId ? 'active' : '';
-                return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${group.id}" data-filter-value="${opt.id}">${tLabel(opt.label)}</button>`;
+                return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${escapeHtml(group.id)}" data-filter-value="${escapeHtml(opt.id)}">${escapeHtml(tLabel(opt.label))}</button>`;
             }).join('');
         }
 
@@ -213,7 +215,7 @@ export const Components = {
                 <div class="topbar-center">
                     ${primaryGroup ? `
                     <div class="mobile-menu-btn-wrap" id="range-menu-wrap">
-                        <button type="button" class="mobile-circle-btn" id="mobile-range-btn" aria-label="${getGroupTitle(primaryGroup)}" aria-expanded="false">
+                        <button type="button" class="mobile-circle-btn" id="mobile-range-btn" aria-label="${escapeHtml(getGroupTitle(primaryGroup))}" aria-expanded="false">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"/></svg>
                         </button>
                         <div class="mobile-dropdown" id="range-dropdown">
@@ -227,7 +229,7 @@ export const Components = {
                     </div>
                     ${mobileSortItems ? `
                     <div class="mobile-menu-btn-wrap" id="sort-menu-wrap">
-                        <button type="button" class="mobile-circle-btn" id="mobile-sort-btn" aria-label="${t('filter_sort')}" aria-expanded="false">
+                        <button type="button" class="mobile-circle-btn" id="mobile-sort-btn" aria-label="${escapeHtml(t('filter_sort'))}" aria-expanded="false">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>
                         </button>
                         <div class="mobile-dropdown" id="sort-dropdown" style="max-height: 70dvh; overflow-y: auto;">

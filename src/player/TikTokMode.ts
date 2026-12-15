@@ -1,6 +1,6 @@
 import { VirtualList } from './VirtualList';
 import { PoolManager } from '../api/PoolManager';
-import { formatTime, escapeHtml, formatCount } from '../utils/Format';
+import { formatTime, escapeHtml, formatCount, sanitizeHttpUrl, sanitizeCssUrl } from '../utils/Format';
 import { loadJSON, saveJSON, loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
 import { fetchComments, postComment, Comment } from '../api/CommentService';
 import { AdapterManager } from '../api/adapters/AdapterManager';
@@ -8,10 +8,6 @@ import { t } from '../utils/i18n';
 import { ProgressManager } from '../engine/ProgressManager';
 import { showConfirmModal } from '../utils/Dom';
 import { copyToClipboard } from '../utils/Clipboard';
-
-function escapeCSSUrl(url: string) {
-    return url.replace(/["'\\]/g, '\\$&');
-}
 
 /** 可选倍速档位 */
 const SPEED_OPTIONS = [0.5, 1, 1.5, 2] as const;
@@ -747,9 +743,10 @@ export class TikTokMode {
             const list = this.pool.getDataPool();
             if (!list.length) return;
             const item = list[this.currentIndex];
-            if (item.url) {
+            const safeUrl = sanitizeHttpUrl(item.url);
+            if (safeUrl) {
                 const a = document.createElement('a');
-                a.href = item.url;
+                a.href = safeUrl;
                 a.download = item.title || 'video.mp4';
                 a.target = '_blank';
                 a.rel = 'noopener';
@@ -1042,8 +1039,9 @@ export class TikTokMode {
             video.setAttribute('data-index', logicalIndex.toString());
             video.loop = this.loop;
             video.preload = isCurrent ? 'auto' : 'metadata';
-            thumb.src = item.thumbnail || '';
-            node.style.backgroundImage = `url("${escapeCSSUrl(item.thumbnail || '')}")`;
+            const safeThumb = sanitizeHttpUrl(item.thumbnail);
+            thumb.src = safeThumb;
+            node.style.backgroundImage = safeThumb ? `url("${sanitizeCssUrl(safeThumb)}")` : 'none';
             node.style.backgroundSize = 'cover';
             node.style.backgroundPosition = 'center';
             thumb.classList.remove('hidden');
@@ -1072,9 +1070,10 @@ export class TikTokMode {
 
         const resolvedItem = await loadPromise;
         if (video.getAttribute('data-index') === logicalIndex.toString()) {
+            const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
             if (logicalIndex === this.currentIndex) {
-                if (video.src !== resolvedItem.url) {
-                    video.src = resolvedItem.url;
+                if (safeVideoUrl && video.src !== safeVideoUrl) {
+                    video.src = safeVideoUrl;
                 }
                 this.playCurrent();
 
@@ -1088,8 +1087,8 @@ export class TikTokMode {
                     }
                 }, 1500);
             } else {
-                if (resolvedItem.url && video.src !== resolvedItem.url) {
-                    video.src = resolvedItem.url;
+                if (safeVideoUrl && video.src !== safeVideoUrl) {
+                    video.src = safeVideoUrl;
                 }
             }
         }
@@ -1310,8 +1309,9 @@ export class TikTokMode {
         if (video.getAttribute('data-index') === logicalIndex.toString()) {
             if (logicalIndex !== this.currentIndex) {
                 video.preload = 'auto';
-                if (video.src !== resolvedItem.url) {
-                    video.src = resolvedItem.url;
+                const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
+                if (safeVideoUrl && video.src !== safeVideoUrl) {
+                    video.src = safeVideoUrl;
                 }
             }
         }
@@ -1486,8 +1486,9 @@ export class TikTokMode {
         
         if (externalLinkEl) {
             if (username && username !== 'unknown' && username !== 'loading') {
-                externalLinkEl.style.display = 'inline-flex';
-                externalLinkEl.href = `https://x.com/${username}`;
+                const safeExternalUrl = sanitizeHttpUrl(`https://x.com/${encodeURIComponent(username)}`);
+                externalLinkEl.style.display = safeExternalUrl ? 'inline-flex' : 'none';
+                externalLinkEl.href = safeExternalUrl || '#';
             } else {
                 externalLinkEl.style.display = 'none';
             }
@@ -1516,10 +1517,11 @@ export class TikTokMode {
             gridEl.innerHTML = videos.map((video, idx) => {
                 const durationStr = video.duration > 0 ? this.formatDuration(video.duration) : '';
                 const isDownloaded = downloadedSet.has(String(video.id));
+                const safeThumb = sanitizeHttpUrl(video.thumbnail);
                 return `
-                    <div class="tm-author-video-card" data-id="${video.id}" data-index="${idx}" style="position: relative;">
-                        <img src="${video.thumbnail}" alt="Thumbnail" loading="lazy" referrerpolicy="no-referrer" />
-                        ${durationStr ? `<span class="duration">${durationStr}</span>` : ''}
+                    <div class="tm-author-video-card" data-id="${escapeHtml(String(video.id ?? ''))}" data-index="${idx}" style="position: relative;">
+                        <img src="${escapeHtml(safeThumb)}" alt="Thumbnail" loading="lazy" referrerpolicy="no-referrer" />
+                        ${durationStr ? `<span class="duration">${escapeHtml(durationStr)}</span>` : ''}
                         ${isDownloaded ? '<div class="tm-downloaded-badge">✓ 已下载</div>' : ''}
                     </div>
                 `;
@@ -1566,7 +1568,7 @@ export class TikTokMode {
         } catch (err) {
             console.error('Failed to load author videos', err);
             this.currentAuthorVideos = [];
-            gridEl.innerHTML = `<div class="tm-comment-empty">${t('loadError')}</div>`;
+            gridEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t('loadError'))}</div>`;
         }
     }
 

@@ -9,9 +9,7 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "strict": true,
-    "noImplicitAny": false,
-    "strictNullChecks": false
+    "strict": true
   },
   "include": ["src/**/*.ts"]
 }

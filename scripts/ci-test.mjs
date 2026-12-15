@@ -191,7 +191,7 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
         location: loc,
         history: windowMock.history,
         document: documentMock,
-        navigator: { userAgent: 'Mozilla/5.0 CI-Runner', language: 'zh-CN', maxTouchPoints: 0 },
+        navigator: { userAgent: 'Mozilla/5.0 CI-Runner', language: 'zh-CN', languages: ['zh-CN'], maxTouchPoints: 0 },
         console: { log() {}, info() {}, debug() {}, warn() {}, error() {}, trace() {} },
         performance: { mark() {}, measure() {}, getEntriesByType() { return []; }, getEntriesByName() { return []; }, now() { return Date.now(); } },
         setTimeout: windowMock.setTimeout,
@@ -206,17 +206,29 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
         CSSStyleSheet: class MockCSSStyleSheet { replaceSync() {} },
         customElements: { get() { return undefined; }, define() {} },
         localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+        sessionStorage: (() => {
+            const ss = new Map();
+            return {
+                getItem: (k) => (ss.has(k) ? ss.get(k) : null),
+                setItem: (k, v) => { ss.set(k, String(v)); },
+                removeItem: (k) => { ss.delete(k); },
+                key: (i) => Array.from(ss.keys())[i] ?? null,
+                get length() { return ss.size; },
+            };
+        })(),
         GM_info: { script: { version: '6.3.4' } },
         GM_getValue: () => '',
         GM_setValue: () => {},
         GM_deleteValue: () => {},
         GM_setClipboard: () => {},
+        GM_openInTab: () => {},
         GM_addValueChangeListener: () => 1,
         GM_removeValueChangeListener: () => {},
         GM_xmlhttpRequest: () => {},
     };
     sandbox.window.HTMLElement = sandbox.HTMLElement;
     sandbox.window.localStorage = sandbox.localStorage;
+    sandbox.window.sessionStorage = sandbox.sessionStorage;
     sandbox.unsafeWindow = windowMock;
 
     return { sandbox, cleanup: () => timers.clear() };

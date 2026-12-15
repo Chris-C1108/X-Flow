@@ -28,15 +28,15 @@ const gmRequest = <T = unknown>(options: HttpRequestOptions): Promise<HttpRespon
                 data: options.body,
                 responseType: options.responseType === 'json' ? 'json' : undefined,
                 timeout: options.timeoutMs,
-                onload: (res) => {
+                onload: (res: { status: number; response: unknown; responseText?: string; finalUrl?: string }) => {
                     resolve({
                         status: res.status,
                         data: (options.responseType === 'json' ? res.response : res.responseText) as T,
                         text: res.responseText || '',
-                        finalUrl: (res as any).finalUrl,
+                        finalUrl: res.finalUrl,
                     });
                 },
-                onerror: (err) => reject(new Error(`GM_xmlhttpRequest failed: ${err.error || 'Network error'}`)),
+                onerror: (err: { error?: unknown }) => reject(new Error(`GM_xmlhttpRequest failed: ${err.error || 'Network error'}`)),
                 ontimeout: () => reject(new Error(`Request timeout after ${options.timeoutMs || 0}ms`)),
             });
         } catch (error) {

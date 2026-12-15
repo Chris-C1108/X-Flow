@@ -2,16 +2,13 @@ import { PoolManager } from '../api/PoolManager';
 import { QueryState } from '../api/CacheManager';
 import { Components, DEFAULT_FILTER_GROUPS, getGroupTitle } from './Components';
 import { AdapterManager } from '../api/adapters/AdapterManager';
-import { formatCount, escapeHtml } from '../utils/Format';
+import { FilterGroup, FilterOption } from '../api/adapters/SiteAdapter';
+import { formatCount, escapeHtml, sanitizeHttpUrl } from '../utils/Format';
 import { log } from '../utils/Logger';
 import { t, tLabel, setLang, LangCode } from '../utils/i18n';
 import { loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
 import { showConfirmModal } from '../utils/Dom';
 import { copyToClipboard } from '../utils/Clipboard';
-
-function escapeCSSUrl(url: string) {
-    return url.replace(/["'\\]/g, '\\$&');
-}
 
 import { TikTokMode } from '../player/TikTokMode';
 
@@ -31,7 +28,7 @@ export class Layout {
     private bookmarkIncludeDownloaded = true;
     private globalEventsBound = false;
 
-    private getActiveFilters(): any[] {
+    private getActiveFilters(): FilterGroup[] {
         const adapter = AdapterManager.getInstance().getActiveAdapter();
         return adapter.getFilterGroups ? adapter.getFilterGroups(this.pool.getApiClient().getIsAnime()) : [];
     }
@@ -188,7 +185,7 @@ export class Layout {
             
             const sitesHtml = sites.map(opt => {
                 const isActive = opt.id === this.bookmarkFilterSite;
-                return `<button type="button" class="filter-option-btn ${isActive ? 'active' : ''}" data-bookmark-site="${opt.id}">${opt.label}</button>`;
+                return `<button type="button" class="filter-option-btn ${isActive ? 'active' : ''}" data-bookmark-site="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</button>`;
             }).join('');
 
             const sorts = [
@@ -200,19 +197,19 @@ export class Layout {
 
             const sortsHtml = sorts.map(opt => {
                 const isActive = opt.id === this.bookmarkSort;
-                return `<button type="button" class="filter-option-btn ${isActive ? 'active' : ''}" data-bookmark-sort="${opt.id}">${opt.label}</button>`;
+                return `<button type="button" class="filter-option-btn ${isActive ? 'active' : ''}" data-bookmark-sort="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</button>`;
             }).join('');
 
             panel.innerHTML = `
                 <div class="filter-rows-container">
                     <div class="filter-row">
-                        <div class="filter-row-title">${t('filter_category')}</div>
+                        <div class="filter-row-title">${escapeHtml(t('filter_category'))}</div>
                         <div class="filter-row-options">
                             ${sitesHtml}
                         </div>
                     </div>
                     <div class="filter-row">
-                        <div class="filter-row-title">${t('filter_sort')}</div>
+                        <div class="filter-row-title">${escapeHtml(t('filter_sort'))}</div>
                         <div class="filter-row-options">
                             ${sortsHtml}
                         </div>
@@ -222,13 +219,13 @@ export class Layout {
                         <div class="filter-row-options" style="align-items: center; gap: 16px;">
                             <label class="bookmark-chk-label" style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-300);">
                                 <input type="checkbox" id="bookmark-include-downloaded-chk" ${this.bookmarkIncludeDownloaded ? 'checked' : ''} style="accent-color: var(--theme-accent); width: 14px; height: 14px; cursor: pointer;">
-                                ${t('includeDownloaded')}
+                                ${escapeHtml(t('includeDownloaded'))}
                             </label>
                             <button type="button" class="bookmark-copy-btn" id="bookmark-select-all-btn" style="display: inline-flex; align-items: center; gap: 6px; background: var(--theme-accent-subtle) !important; border: 1px solid var(--theme-accent) !important; border-radius: 999px !important; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--theme-accent) !important; cursor: pointer; font-family: var(--font-body); outline: none !important; transition: background 0.2s, color 0.2s;">
                                 全选
                             </button>
                             <button type="button" class="bookmark-copy-btn" id="bookmark-copy-links-btn" style="display: none; align-items: center; gap: 6px; background: var(--theme-accent-subtle) !important; border: 1px solid var(--theme-accent) !important; border-radius: 999px !important; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--theme-accent) !important; cursor: pointer; font-family: var(--font-body); outline: none !important; transition: background 0.2s, color 0.2s;">
-                                ${t('copyLinks')}
+                                ${escapeHtml(t('copyLinks'))}
                             </button>
                             <button type="button" class="bookmark-copy-btn" id="bookmark-cancel-select-btn" style="display: none; align-items: center; gap: 6px; background: rgba(255,255,255,0.08) !important; border: 1px solid rgba(255,255,255,0.15) !important; border-radius: 999px !important; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--text-200) !important; cursor: pointer; font-family: var(--font-body); outline: none !important; transition: background 0.2s, color 0.2s;">
                                 取消
@@ -258,16 +255,16 @@ export class Layout {
             if (btn) btn.style.display = 'inline-flex';
         }
 
-        const rowsHtml = extraGroups.map(group => {
+        const rowsHtml = extraGroups.map((group: FilterGroup) => {
             const activeId = activeParams[group.id] || group.options[0]?.id;
-            const optionsHtml = group.options.map(opt => {
+            const optionsHtml = group.options.map((opt: FilterOption) => {
                 const isActive = opt.id === activeId;
-                return `<button type="button" class="filter-option-btn ${isActive ? 'active' : ''}" data-filter-group="${group.id}" data-filter-value="${opt.id}">${tLabel(opt.label)}</button>`;
+                return `<button type="button" class="filter-option-btn ${isActive ? 'active' : ''}" data-filter-group="${escapeHtml(group.id)}" data-filter-value="${escapeHtml(opt.id)}">${escapeHtml(tLabel(opt.label))}</button>`;
             }).join('');
 
             return `
                 <div class="filter-row">
-                    <div class="filter-row-title">${getGroupTitle(group)}</div>
+                    <div class="filter-row-title">${escapeHtml(getGroupTitle(group))}</div>
                     <div class="filter-row-options">
                         ${optionsHtml}
                     </div>
@@ -732,11 +729,11 @@ export class Layout {
                 this.hoverCard = card;
                 card.classList.add('hover-playing');
 
-                let videoUrl = item.url || card.dataset.videoUrl || '';
+                let videoUrl = sanitizeHttpUrl(item.url || card.dataset.videoUrl || '');
                 if (!videoUrl) {
                     try {
                         const resolved = await this.pool.loadDetails(item);
-                        videoUrl = resolved?.url || '';
+                        videoUrl = sanitizeHttpUrl(resolved?.url || '');
                         if (videoUrl) {
                             card.setAttribute('data-video-url', videoUrl);
                         }
@@ -794,11 +791,11 @@ export class Layout {
                 this.hoverCard = card;
                 card.classList.add('hover-playing');
 
-                let videoUrl = item.url || card.dataset.videoUrl || '';
+                let videoUrl = sanitizeHttpUrl(item.url || card.dataset.videoUrl || '');
                 if (!videoUrl) {
                     try {
                         const resolved = await this.pool.loadDetails(item);
-                        videoUrl = resolved?.url || '';
+                        videoUrl = sanitizeHttpUrl(resolved?.url || '');
                         if (videoUrl) {
                             card.setAttribute('data-video-url', videoUrl);
                         }
@@ -932,8 +929,8 @@ export class Layout {
             if (dropdownBtn) {
                 const filters = this.getActiveFilters();
                 const group = filters.find(g => g.id === groupId);
-                const activeOpt = group?.options.find(o => o.id === activeValue);
-                if (activeOpt) {
+                const activeOpt = group?.options.find((o: FilterOption) => o.id === activeValue);
+                if (group && activeOpt) {
                     dropdownBtn.textContent = `${group.title}: ${activeOpt.label}`;
                 }
             }
@@ -1036,7 +1033,7 @@ export class Layout {
         if (el) {
             const siteLabel = this.bookmarkFilterSite === 'all' ? '全部站点' : this.bookmarkFilterSite.toUpperCase();
             const sortLabel = this.bookmarkSort === 'recent' ? '最近收藏' : (this.bookmarkSort === 'oldest' ? '最早收藏' : (this.bookmarkSort === 'views' ? '播放最多' : '时长最长'));
-            el.innerHTML = `${t('myBookmarks')} · ${siteLabel} · ${sortLabel} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">← 返回排行榜</button>`;
+            el.innerHTML = `${escapeHtml(t('myBookmarks'))} · ${escapeHtml(siteLabel)} · ${escapeHtml(sortLabel)} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">← 返回排行榜</button>`;
             // Bind back button
             const backBtn = document.getElementById('back-to-rankings-btn');
             backBtn?.addEventListener('click', (ev) => {
@@ -1094,7 +1091,7 @@ export class Layout {
             container.innerHTML = `
                 <div class="empty-state">
                     <svg viewBox="0 0 24 24" fill="var(--text-400)"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
-                    <h3>${t('emptyTitle')}</h3>
+                    <h3>${escapeHtml(t('emptyTitle'))}</h3>
                     <p>${t('emptyDesc')}</p>
                 </div>
             `;
@@ -1108,13 +1105,13 @@ export class Layout {
             container.innerHTML = `
                 <div class="empty-state">
                     <svg viewBox="0 0 24 24" fill="var(--accent-primary)"><path d="M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></svg>
-                    <h3>${t('errorTitle')}</h3>
-                    <p style="margin-bottom: 1.5rem">${t('errorDesc')}</p>
-                    <button class="retry-btn" onclick="document.dispatchEvent(new CustomEvent('xflow-retry'))">${t('retryConnect')}</button>
+                    <h3>${escapeHtml(t('errorTitle'))}</h3>
+                    <p style="margin-bottom: 1.5rem">${escapeHtml(t('errorDesc'))}</p>
+                    <button type="button" class="retry-btn" id="tm-retry-connect-btn">${escapeHtml(t('retryConnect'))}</button>
                 </div>
             `;
 
-            document.addEventListener('xflow-retry', () => {
+            document.getElementById('tm-retry-connect-btn')?.addEventListener('click', () => {
                 if (container) container.innerHTML = this.generateSkeletons();
                 this.loadInitialData();
             }, { once: true });
@@ -1186,11 +1183,11 @@ export class Layout {
         this.hoverCard = card;
         card.classList.add('hover-playing', 'auto-playing-no1');
 
-        let videoUrl = item.url || card.dataset.videoUrl || '';
+        let videoUrl = sanitizeHttpUrl(item.url || card.dataset.videoUrl || '');
         if (!videoUrl) {
             try {
                 const resolved = await this.pool.loadDetails(item);
-                videoUrl = resolved?.url || '';
+                videoUrl = sanitizeHttpUrl(resolved?.url || '');
                 if (videoUrl) {
                     card.setAttribute('data-video-url', videoUrl);
                 }
@@ -1258,12 +1255,14 @@ export class Layout {
         for (let i = startIndex; i < list.length; i++) {
             const item = list[i];
             const rankNum = i + 1;
-            let rankClass = rankNum === 1 ? 'rank-1' : (rankNum === 2 ? 'rank-2' : (rankNum === 3 ? 'rank-3' : ''));
+            const rankClass = rankNum === 1 ? 'rank-1' : (rankNum === 2 ? 'rank-2' : (rankNum === 3 ? 'rank-3' : ''));
             const isDownloaded = downloadedSet.has(item.id);
+            const safeUrl = sanitizeHttpUrl(item.url);
+            const safeThumb = sanitizeHttpUrl(item.thumbnail);
 
             html += `
-            <div class="media-card" style="animation-delay: ${(i % 20) * 0.05}s" data-index="${i}" ${item.url ? `data-video-url="${escapeHtml(item.url)}"` : ''} role="button" tabindex="0" aria-label="${escapeHtml(item.title || 'Video card')}">
-                <img src="${item.thumbnail}" alt="${escapeHtml(item.title || 'Thumbnail')}" class="card-img" loading="lazy" referrerpolicy="no-referrer">
+            <div class="media-card" style="animation-delay: ${(i % 20) * 0.05}s" data-index="${i}" ${safeUrl ? `data-video-url="${escapeHtml(safeUrl)}"` : ''} role="button" tabindex="0" aria-label="${escapeHtml(item.title || 'Video card')}">
+                <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title || 'Thumbnail')}" class="card-img" loading="lazy" referrerpolicy="no-referrer">
                 <div class="card-overlay"></div>
                 <div class="card-rank ${rankClass}">No.${rankNum}</div>
                 ${isDownloaded ? '<div class="card-downloaded-badge">✓ 已下载</div>' : ''}

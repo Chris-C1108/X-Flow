@@ -4,15 +4,15 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.4
+// @version            6.3.5-beta.001
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-TW  TikTok風格上下滑動切換，PC/移動端雙端適配，縮略圖先行載入、進度指示、點讚、只看未讀、循環播放、長按倍速、廣告/彈窗/重新導向屏蔽
 // @description:en     TikTok-style vertical video browsing experience, optimized for PC/Mobile, preloads, speed control and anti-redirects.
 // @license            Apache-2.0
-// @downloadURL        https://raw.githubusercontent.com/Chris-C1108/X-Flow/master/dist/userscript/x-flow.user.js
-// @updateURL          https://raw.githubusercontent.com/Chris-C1108/X-Flow/master/dist/userscript/x-flow.meta.js
+// @downloadURL        https://raw.githubusercontent.com/Chris-C1108/X-Flow/dev/dist/userscript/x-flow.user.js
+// @updateURL          https://raw.githubusercontent.com/Chris-C1108/X-Flow/dev/dist/userscript/x-flow.meta.js
 // @match              *://pektino.com/*
 // @match              *://*.pektino.com/*
 // @match              *://x-ero-anime.com/*
@@ -1649,9 +1649,20 @@
   }
   const DEFAULT_TTL = 5 * 6e4;
   const STORAGE_CACHE_PREFIX = "xflow_cache_v3_";
+  const CACHE_INDEX_KEY = "xflow_cache_v3_lru_index";
+  const MAX_CACHE_ENTRIES = 20;
+  function resolveDefaultStorage() {
+    try {
+      return typeof sessionStorage !== "undefined" ? sessionStorage : null;
+    } catch {
+      return null;
+    }
+  }
   class CacheManager {
-    constructor() {
+    constructor(storage, maxEntries = MAX_CACHE_ENTRIES) {
       this.store =  new Map();
+      this.storage = storage === void 0 ? resolveDefaultStorage() : storage;
+      this.maxEntries = Math.max(1, maxEntries);
     }
     makeKey(q) {
       const parts = [
@@ -1674,16 +1685,18 @@
     get(q, ttlMs = DEFAULT_TTL) {
       const key = this.makeKey(q);
       let entry = this.store.get(key);
-      if (!entry) {
+      if (!entry && this.storage) {
         try {
-          const runtime2 = getRuntimeAdapter();
-          entry = runtime2.storage.get(STORAGE_CACHE_PREFIX + key, null);
-          if (entry) {
-            log(`CacheManager: Storage HIT for ${key}`);
-            this.store.set(key, entry);
+          const raw = this.storage.getItem(STORAGE_CACHE_PREFIX + key);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object" && Array.isArray(parsed.items) && typeof parsed.updatedAt === "number") {
+              entry = parsed;
+              log(`CacheManager: SessionStorage HIT for ${key}`);
+            }
           }
         } catch (err) {
-          log(`CacheManager: Failed to read persistent cache: ${err}`);
+          log(`CacheManager: Failed to read session cache: ${err}`);
         }
       }
       if (!entry) return null;
@@ -1692,31 +1705,125 @@
         this.delete(q);
         return null;
       }
+      this.touchMemory(key, entry);
+      this.touchStorageLru(key);
       return entry;
     }
     set(q, entry) {
       const key = this.makeKey(q);
       const newEntry = { ...entry, updatedAt: Date.now() };
-      this.store.set(key, newEntry);
+      this.touchMemory(key, newEntry);
+      if (!this.storage) return;
+      const payload = JSON.stringify(newEntry);
+      let written = false;
       try {
-        const runtime2 = getRuntimeAdapter();
-        runtime2.storage.set(STORAGE_CACHE_PREFIX + key, newEntry);
-        log(`CacheManager: Persisted cache for ${key} (${entry.items.length} items)`);
-      } catch (err) {
-        log(`CacheManager: Failed to write persistent cache: ${err}`);
+        this.storage.setItem(STORAGE_CACHE_PREFIX + key, payload);
+        written = true;
+      } catch {
+        const evicted = this.evictOldestFromStorage();
+        if (evicted) {
+          try {
+            this.storage.setItem(STORAGE_CACHE_PREFIX + key, payload);
+            written = true;
+          } catch (retryErr) {
+            log(`CacheManager: Failed to write session cache after eviction: ${retryErr}`);
+          }
+        }
+      }
+      if (written) {
+        this.touchStorageLru(key);
+        log(`CacheManager: Cached ${key} (${entry.items.length} items) in sessionStorage`);
       }
     }
     delete(q) {
       const key = this.makeKey(q);
       this.store.delete(key);
+      if (!this.storage) return;
       try {
-        const runtime2 = getRuntimeAdapter();
-        runtime2.storage.set(STORAGE_CACHE_PREFIX + key, null);
-      } catch (_) {
+        this.storage.removeItem(STORAGE_CACHE_PREFIX + key);
+        const nextIndex = this.readLruIndex().filter((k) => k !== key);
+        this.writeLruIndex(nextIndex);
+      } catch {
+      }
+    }
+    clear() {
+      const keys = new Set(this.store.keys());
+      this.store.clear();
+      if (!this.storage) return;
+      try {
+        for (const k of this.readLruIndex()) {
+          keys.add(k);
+        }
+        for (const k of keys) {
+          this.storage.removeItem(STORAGE_CACHE_PREFIX + k);
+        }
+        this.storage.removeItem(CACHE_INDEX_KEY);
+      } catch {
       }
     }
     hasFresh(q, ttlMs) {
       return !!this.get(q, ttlMs);
+    }
+    touchMemory(key, entry) {
+      this.store.delete(key);
+      this.store.set(key, entry);
+      while (this.store.size > this.maxEntries) {
+        const oldestKey = this.store.keys().next().value;
+        if (oldestKey === void 0) break;
+        this.store.delete(oldestKey);
+      }
+    }
+    readLruIndex() {
+      if (!this.storage) return [];
+      try {
+        const raw = this.storage.getItem(CACHE_INDEX_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter((k) => typeof k === "string") : [];
+      } catch {
+        return [];
+      }
+    }
+    writeLruIndex(index) {
+      if (!this.storage) return;
+      try {
+        if (index.length === 0) {
+          this.storage.removeItem(CACHE_INDEX_KEY);
+        } else {
+          this.storage.setItem(CACHE_INDEX_KEY, JSON.stringify(index));
+        }
+      } catch {
+      }
+    }
+    touchStorageLru(key) {
+      if (!this.storage) return;
+      const index = this.readLruIndex().filter((k) => k !== key);
+      index.push(key);
+      while (index.length > this.maxEntries) {
+        const evicted = index.shift();
+        if (evicted !== void 0) {
+          this.store.delete(evicted);
+          try {
+            this.storage.removeItem(STORAGE_CACHE_PREFIX + evicted);
+          } catch {
+          }
+        }
+      }
+      this.writeLruIndex(index);
+    }
+    evictOldestFromStorage() {
+      if (!this.storage) return null;
+      const index = this.readLruIndex();
+      const oldest = index.shift() ?? null;
+      if (oldest) {
+        this.store.delete(oldest);
+        try {
+          this.storage.removeItem(STORAGE_CACHE_PREFIX + oldest);
+        } catch {
+        }
+        this.writeLruIndex(index);
+      }
+      return oldest;
     }
   }
   class PoolManager {
@@ -1968,6 +2075,43 @@
       }
       await Promise.all(workers);
     }
+  }
+  const escapeMap = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  };
+  function escapeHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (s) => escapeMap[s] || s);
+  }
+  function sanitizeHttpUrl(raw) {
+    const s = String(raw ?? "").trim();
+    if (!s) return "";
+    if (s.startsWith("/") && !s.startsWith("//")) return s;
+    try {
+      const u = new URL(s);
+      return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+    } catch {
+      return "";
+    }
+  }
+  function sanitizeCssUrl(raw) {
+    const safeUrl = sanitizeHttpUrl(raw);
+    if (!safeUrl) return "";
+    return safeUrl.replace(/["'\\()]/g, "\\$&");
+  }
+  function formatTime(seconds) {
+    if (!isFinite(seconds) || seconds < 0) return "0:00";
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function formatCount(num) {
+    if (num >= 1e8) return (num / 1e8).toFixed(1).replace(/\.0$/, "") + "\u4EBF";
+    if (num >= 1e4) return (num / 1e4).toFixed(1).replace(/\.0$/, "") + "\u4E07";
+    return String(num || 0);
   }
   const LOCAL_BACKUP_PREFIX = "xflow_gm_bak_";
   class ReactiveStoreManager {
@@ -2803,11 +2947,11 @@
         const icon = opt.icon || `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>`;
         return `
                 <button type="button" class="nav-item ${activeClass}" 
-                        data-filter-group="${primaryGroup.id}" 
-                        data-filter-value="${opt.id}" 
+                        data-filter-group="${escapeHtml(primaryGroup.id)}" 
+                        data-filter-value="${escapeHtml(opt.id)}" 
                         tabindex="0">
                     ${icon}
-                    <span class="nav-item-label">${tLabel(opt.label)}</span>
+                    <span class="nav-item-label">${escapeHtml(tLabel(opt.label))}</span>
                 </button>
             `;
       }).join("");
@@ -2816,21 +2960,21 @@
                 <div class="sidebar-head">
                     <div class="brand">
                         <svg viewBox="0 0 24 24" width="28" height="28" fill="url(#brand-grad)" aria-hidden="true"><defs><linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00F0FF"/><stop offset="100%" stop-color="#FF1053"/></linearGradient></defs><path d="M12 2L2 22h20L12 2zm0 6l6 12H6l6-12z"/></svg>
-                        <span class="brand-text">${t("brand")}</span>
+                        <span class="brand-text">${escapeHtml(t("brand"))}</span>
                     </div>
-                    <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" aria-label="${t("collapseSidebar")}" aria-expanded="true" title="${t("collapseSidebar")}">
+                    <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" aria-label="${escapeHtml(t("collapseSidebar"))}" aria-expanded="true" title="${escapeHtml(t("collapseSidebar"))}">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
                     </button>
                 </div>
-                <nav class="nav-group" aria-label="${getGroupTitle(primaryGroup)}">
-                    <div class="nav-title">${getGroupTitle(primaryGroup)}</div>
+                <nav class="nav-group" aria-label="${escapeHtml(getGroupTitle(primaryGroup))}">
+                    <div class="nav-title">${escapeHtml(getGroupTitle(primaryGroup))}</div>
                     <div class="nav-items-scroll">${itemsHtml}</div>
                 </nav>
                 <div class="sidebar-divider" style="height: 1px; background: rgba(255,255,255,0.06); margin: 12px 16px;"></div>
                 <nav class="nav-group" aria-label="Library">
                     <button type="button" class="nav-item ${isBookmarksActive ? "active" : ""}" id="my-bookmarks-btn" tabindex="0">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15-5-2.18L7 18V5h10v13z"/></svg>
-                        <span class="nav-item-label">${t("myBookmarks")}</span>
+                        <span class="nav-item-label">${escapeHtml(t("myBookmarks"))}</span>
                     </button>
                 </nav>
             </aside>
@@ -2863,13 +3007,14 @@
       const currentSiteName = currentSite ? currentSite.name : "Pektino";
       const listItems = sites.map((s) => {
         const isActive = isMatch(s);
-        return `<a href="${s.url}" class="site-dd-item ${isActive ? "active" : ""}" target="_blank" rel="noopener">${s.name}</a>`;
+        const safeUrl = sanitizeHttpUrl(s.url);
+        return `<a href="${escapeHtml(safeUrl || "#")}" class="site-dd-item ${isActive ? "active" : ""}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>`;
       }).join("");
       return `
             <div class="site-switch-wrap" id="site-switch-wrap">
                 <button type="button" class="site-switch-btn" id="site-switch-btn" aria-label="Switch Site">
                     <svg class="switch-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0-2-.9-2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>
-                    <span class="switch-label">${currentSiteName}</span>
+                    <span class="switch-label">${escapeHtml(currentSiteName)}</span>
                     <svg class="arrow-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
                 </button>
                 <div class="site-switch-dropdown" id="site-switch-dropdown">
@@ -2883,11 +3028,11 @@
       const langName = LANG_NAMES[lang];
       const listItems = Object.keys(LANG_NAMES).map((l) => {
         const isActive = l === lang;
-        return `<button type="button" class="site-dd-item ${isActive ? "active" : ""}" data-lang="${l}">${LANG_NAMES[l]}</button>`;
+        return `<button type="button" class="site-dd-item ${isActive ? "active" : ""}" data-lang="${escapeHtml(l)}">${escapeHtml(LANG_NAMES[l])}</button>`;
       }).join("");
       return `
             <div class="site-switch-wrap lang-switch-wrap" id="lang-switch-wrap">
-                <button type="button" class="site-switch-btn lang-icon-btn" id="lang-switch-btn" aria-label="Switch Language" title="${langName}">
+                <button type="button" class="site-switch-btn lang-icon-btn" id="lang-switch-btn" aria-label="Switch Language" title="${escapeHtml(langName)}">
                     <svg class="switch-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="margin: 0;"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>
                 </button>
                 <div class="site-switch-dropdown" id="lang-switch-dropdown">
@@ -2905,7 +3050,7 @@
         primaryActiveId = activeParams[primaryGroup.id] || ((_a = primaryGroup.options[0]) == null ? void 0 : _a.id);
         mobileRangeItems = primaryGroup.options.map((opt) => {
           const activeClass = opt.id === primaryActiveId ? "active" : "";
-          return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${primaryGroup.id}" data-filter-value="${opt.id}">${tLabel(opt.label)}</button>`;
+          return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${escapeHtml(primaryGroup.id)}" data-filter-value="${escapeHtml(opt.id)}">${escapeHtml(tLabel(opt.label))}</button>`;
         }).join("");
       }
       const secondaryGroup = filters[1];
@@ -2918,10 +3063,10 @@
           const icon = opt.icon || "";
           return `
                     <button type="button" class="sort-btn ${activeClass}" 
-                            data-filter-group="${secondaryGroup.id}" 
-                            data-filter-value="${opt.id}" 
+                            data-filter-group="${escapeHtml(secondaryGroup.id)}" 
+                            data-filter-value="${escapeHtml(opt.id)}" 
                             tabindex="0">
-                        ${icon} ${tLabel(opt.label)}
+                        ${icon} ${escapeHtml(tLabel(opt.label))}
                     </button>
                 `;
         }).join("");
@@ -2931,10 +3076,10 @@
       if (filters[1]) {
         const group = filters[1];
         const activeId = activeParams[group.id] || ((_c = group.options[0]) == null ? void 0 : _c.id);
-        mobileSortItems += `<div style="font-size: 11px; color: var(--text-400); padding: 8px 16px 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${getGroupTitle(group)}</div>`;
+        mobileSortItems += `<div style="font-size: 11px; color: var(--text-400); padding: 8px 16px 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">${escapeHtml(getGroupTitle(group))}</div>`;
         mobileSortItems += group.options.map((opt) => {
           const activeClass = opt.id === activeId ? "active" : "";
-          return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${group.id}" data-filter-value="${opt.id}">${tLabel(opt.label)}</button>`;
+          return `<button type="button" class="mobile-dd-item ${activeClass}" data-filter-group="${escapeHtml(group.id)}" data-filter-value="${escapeHtml(opt.id)}">${escapeHtml(tLabel(opt.label))}</button>`;
         }).join("");
       }
       const siteSwitchHtml = Components.getSiteSwitchHTML();
@@ -2949,7 +3094,7 @@
                 <div class="topbar-center">
                     ${primaryGroup ? `
                     <div class="mobile-menu-btn-wrap" id="range-menu-wrap">
-                        <button type="button" class="mobile-circle-btn" id="mobile-range-btn" aria-label="${getGroupTitle(primaryGroup)}" aria-expanded="false">
+                        <button type="button" class="mobile-circle-btn" id="mobile-range-btn" aria-label="${escapeHtml(getGroupTitle(primaryGroup))}" aria-expanded="false">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"/></svg>
                         </button>
                         <div class="mobile-dropdown" id="range-dropdown">
@@ -2963,7 +3108,7 @@
                     </div>
                     ${mobileSortItems ? `
                     <div class="mobile-menu-btn-wrap" id="sort-menu-wrap">
-                        <button type="button" class="mobile-circle-btn" id="mobile-sort-btn" aria-label="${t("filter_sort")}" aria-expanded="false">
+                        <button type="button" class="mobile-circle-btn" id="mobile-sort-btn" aria-label="${escapeHtml(t("filter_sort"))}" aria-expanded="false">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>
                         </button>
                         <div class="mobile-dropdown" id="sort-dropdown" style="max-height: 70dvh; overflow-y: auto;">
@@ -2976,21 +3121,6 @@
         `;
     }
   };
-  const escapeMap = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-  function escapeHtml(str) {
-    return (str || "").replace(/[&<>"']/g, (s) => escapeMap[s] || s);
-  }
-  function formatTime(seconds) {
-    if (!isFinite(seconds) || seconds < 0) return "0:00";
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    return `${m}:${String(s).padStart(2, "0")}`;
-  }
-  function formatCount(num) {
-    if (num >= 1e8) return (num / 1e8).toFixed(1).replace(/\.0$/, "") + "\u4EBF";
-    if (num >= 1e4) return (num / 1e4).toFixed(1).replace(/\.0$/, "") + "\u4E07";
-    return String(num || 0);
-  }
   function showConfirmModal(title, message, onConfirm, onCancel) {
     const dialog = document.createElement("xflow-confirm-dialog");
     const openDialog = typeof document.querySelector === "function" ? document.querySelector("dialog[open]") : null;
@@ -3361,9 +3491,6 @@
         this.saveToStorage();
       }
     }
-  }
-  function escapeCSSUrl(url) {
-    return url.replace(/["'\\]/g, "\\$&");
   }
   class TikTokMode {
     constructor(pool) {
@@ -3993,9 +4120,10 @@
         const list = this.pool.getDataPool();
         if (!list.length) return;
         const item = list[this.currentIndex];
-        if (item.url) {
+        const safeUrl = sanitizeHttpUrl(item.url);
+        if (safeUrl) {
           const a = document.createElement("a");
-          a.href = item.url;
+          a.href = safeUrl;
           a.download = item.title || "video.mp4";
           a.target = "_blank";
           a.rel = "noopener";
@@ -4236,8 +4364,9 @@
         video.setAttribute("data-index", logicalIndex.toString());
         video.loop = this.loop;
         video.preload = isCurrent ? "auto" : "metadata";
-        thumb.src = item.thumbnail || "";
-        node.style.backgroundImage = `url("${escapeCSSUrl(item.thumbnail || "")}")`;
+        const safeThumb = sanitizeHttpUrl(item.thumbnail);
+        thumb.src = safeThumb;
+        node.style.backgroundImage = safeThumb ? `url("${sanitizeCssUrl(safeThumb)}")` : "none";
         node.style.backgroundSize = "cover";
         node.style.backgroundPosition = "center";
         thumb.classList.remove("hidden");
@@ -4265,9 +4394,10 @@
       }
       const resolvedItem = await loadPromise;
       if (video.getAttribute("data-index") === logicalIndex.toString()) {
+        const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
         if (logicalIndex === this.currentIndex) {
-          if (video.src !== resolvedItem.url) {
-            video.src = resolvedItem.url;
+          if (safeVideoUrl && video.src !== safeVideoUrl) {
+            video.src = safeVideoUrl;
           }
           this.playCurrent();
           if (this.preloadTimer) clearTimeout(this.preloadTimer);
@@ -4279,8 +4409,8 @@
             }
           }, 1500);
         } else {
-          if (resolvedItem.url && video.src !== resolvedItem.url) {
-            video.src = resolvedItem.url;
+          if (safeVideoUrl && video.src !== safeVideoUrl) {
+            video.src = safeVideoUrl;
           }
         }
       }
@@ -4455,8 +4585,9 @@
       if (video.getAttribute("data-index") === logicalIndex.toString()) {
         if (logicalIndex !== this.currentIndex) {
           video.preload = "auto";
-          if (video.src !== resolvedItem.url) {
-            video.src = resolvedItem.url;
+          const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
+          if (safeVideoUrl && video.src !== safeVideoUrl) {
+            video.src = safeVideoUrl;
           }
         }
       }
@@ -4595,8 +4726,9 @@
       if (handleEl) handleEl.textContent = username !== "unknown" && username !== "loading" ? `@${username}` : "";
       if (externalLinkEl) {
         if (username !== "unknown" && username !== "loading") {
-          externalLinkEl.style.display = "inline-flex";
-          externalLinkEl.href = `https://x.com/${username}`;
+          const safeExternalUrl = sanitizeHttpUrl(`https://x.com/${encodeURIComponent(username)}`);
+          externalLinkEl.style.display = safeExternalUrl ? "inline-flex" : "none";
+          externalLinkEl.href = safeExternalUrl || "#";
         } else {
           externalLinkEl.style.display = "none";
         }
@@ -4618,10 +4750,11 @@
         gridEl.innerHTML = videos.map((video, idx) => {
           const durationStr = video.duration > 0 ? this.formatDuration(video.duration) : "";
           const isDownloaded = downloadedSet.has(String(video.id));
+          const safeThumb = sanitizeHttpUrl(video.thumbnail);
           return `
-                    <div class="tm-author-video-card" data-id="${video.id}" data-index="${idx}" style="position: relative;">
-                        <img src="${video.thumbnail}" alt="Thumbnail" loading="lazy" referrerpolicy="no-referrer" />
-                        ${durationStr ? `<span class="duration">${durationStr}</span>` : ""}
+                    <div class="tm-author-video-card" data-id="${escapeHtml(String(video.id ?? ""))}" data-index="${idx}" style="position: relative;">
+                        <img src="${escapeHtml(safeThumb)}" alt="Thumbnail" loading="lazy" referrerpolicy="no-referrer" />
+                        ${durationStr ? `<span class="duration">${escapeHtml(durationStr)}</span>` : ""}
                         ${isDownloaded ? '<div class="tm-downloaded-badge">\u2713 \u5DF2\u4E0B\u8F7D</div>' : ""}
                     </div>
                 `;
@@ -4654,7 +4787,7 @@
       } catch (err) {
         console.error("Failed to load author videos", err);
         this.currentAuthorVideos = [];
-        gridEl.innerHTML = `<div class="tm-comment-empty">${t("loadError")}</div>`;
+        gridEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t("loadError"))}</div>`;
       }
     }
     formatDuration(seconds) {
@@ -4885,7 +5018,7 @@
         ];
         const sitesHtml = sites.map((opt) => {
           const isActive = opt.id === this.bookmarkFilterSite;
-          return `<button type="button" class="filter-option-btn ${isActive ? "active" : ""}" data-bookmark-site="${opt.id}">${opt.label}</button>`;
+          return `<button type="button" class="filter-option-btn ${isActive ? "active" : ""}" data-bookmark-site="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</button>`;
         }).join("");
         const sorts = [
           { id: "recent", label: "\u6700\u8FD1\u6536\u85CF" },
@@ -4895,18 +5028,18 @@
         ];
         const sortsHtml = sorts.map((opt) => {
           const isActive = opt.id === this.bookmarkSort;
-          return `<button type="button" class="filter-option-btn ${isActive ? "active" : ""}" data-bookmark-sort="${opt.id}">${opt.label}</button>`;
+          return `<button type="button" class="filter-option-btn ${isActive ? "active" : ""}" data-bookmark-sort="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</button>`;
         }).join("");
         panel.innerHTML = `
                 <div class="filter-rows-container">
                     <div class="filter-row">
-                        <div class="filter-row-title">${t("filter_category")}</div>
+                        <div class="filter-row-title">${escapeHtml(t("filter_category"))}</div>
                         <div class="filter-row-options">
                             ${sitesHtml}
                         </div>
                     </div>
                     <div class="filter-row">
-                        <div class="filter-row-title">${t("filter_sort")}</div>
+                        <div class="filter-row-title">${escapeHtml(t("filter_sort"))}</div>
                         <div class="filter-row-options">
                             ${sortsHtml}
                         </div>
@@ -4916,13 +5049,13 @@
                         <div class="filter-row-options" style="align-items: center; gap: 16px;">
                             <label class="bookmark-chk-label" style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-300);">
                                 <input type="checkbox" id="bookmark-include-downloaded-chk" ${this.bookmarkIncludeDownloaded ? "checked" : ""} style="accent-color: var(--theme-accent); width: 14px; height: 14px; cursor: pointer;">
-                                ${t("includeDownloaded")}
+                                ${escapeHtml(t("includeDownloaded"))}
                             </label>
                             <button type="button" class="bookmark-copy-btn" id="bookmark-select-all-btn" style="display: inline-flex; align-items: center; gap: 6px; background: var(--theme-accent-subtle) !important; border: 1px solid var(--theme-accent) !important; border-radius: 999px !important; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--theme-accent) !important; cursor: pointer; font-family: var(--font-body); outline: none !important; transition: background 0.2s, color 0.2s;">
                                 \u5168\u9009
                             </button>
                             <button type="button" class="bookmark-copy-btn" id="bookmark-copy-links-btn" style="display: none; align-items: center; gap: 6px; background: var(--theme-accent-subtle) !important; border: 1px solid var(--theme-accent) !important; border-radius: 999px !important; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--theme-accent) !important; cursor: pointer; font-family: var(--font-body); outline: none !important; transition: background 0.2s, color 0.2s;">
-                                ${t("copyLinks")}
+                                ${escapeHtml(t("copyLinks"))}
                             </button>
                             <button type="button" class="bookmark-copy-btn" id="bookmark-cancel-select-btn" style="display: none; align-items: center; gap: 6px; background: rgba(255,255,255,0.08) !important; border: 1px solid rgba(255,255,255,0.15) !important; border-radius: 999px !important; padding: 6px 14px; font-size: 12px; font-weight: 600; color: var(--text-200) !important; cursor: pointer; font-family: var(--font-body); outline: none !important; transition: background 0.2s, color 0.2s;">
                                 \u53D6\u6D88
@@ -4952,11 +5085,11 @@
         const activeId = activeParams[group.id] || ((_a = group.options[0]) == null ? void 0 : _a.id);
         const optionsHtml = group.options.map((opt) => {
           const isActive = opt.id === activeId;
-          return `<button type="button" class="filter-option-btn ${isActive ? "active" : ""}" data-filter-group="${group.id}" data-filter-value="${opt.id}">${tLabel(opt.label)}</button>`;
+          return `<button type="button" class="filter-option-btn ${isActive ? "active" : ""}" data-filter-group="${escapeHtml(group.id)}" data-filter-value="${escapeHtml(opt.id)}">${escapeHtml(tLabel(opt.label))}</button>`;
         }).join("");
         return `
                 <div class="filter-row">
-                    <div class="filter-row-title">${getGroupTitle(group)}</div>
+                    <div class="filter-row-title">${escapeHtml(getGroupTitle(group))}</div>
                     <div class="filter-row-options">
                         ${optionsHtml}
                     </div>
@@ -5326,11 +5459,11 @@
           if (!item) return;
           this.hoverCard = card;
           card.classList.add("hover-playing");
-          let videoUrl = item.url || card.dataset.videoUrl || "";
+          let videoUrl = sanitizeHttpUrl(item.url || card.dataset.videoUrl || "");
           if (!videoUrl) {
             try {
               const resolved = await this.pool.loadDetails(item);
-              videoUrl = (resolved == null ? void 0 : resolved.url) || "";
+              videoUrl = sanitizeHttpUrl((resolved == null ? void 0 : resolved.url) || "");
               if (videoUrl) {
                 card.setAttribute("data-video-url", videoUrl);
               }
@@ -5377,11 +5510,11 @@
           if (!item) return;
           this.hoverCard = card;
           card.classList.add("hover-playing");
-          let videoUrl = item.url || card.dataset.videoUrl || "";
+          let videoUrl = sanitizeHttpUrl(item.url || card.dataset.videoUrl || "");
           if (!videoUrl) {
             try {
               const resolved = await this.pool.loadDetails(item);
-              videoUrl = (resolved == null ? void 0 : resolved.url) || "";
+              videoUrl = sanitizeHttpUrl((resolved == null ? void 0 : resolved.url) || "");
               if (videoUrl) {
                 card.setAttribute("data-video-url", videoUrl);
               }
@@ -5502,7 +5635,7 @@
           const filters = this.getActiveFilters();
           const group = filters.find((g) => g.id === groupId);
           const activeOpt = group == null ? void 0 : group.options.find((o) => o.id === activeValue);
-          if (activeOpt) {
+          if (group && activeOpt) {
             dropdownBtn.textContent = `${group.title}: ${activeOpt.label}`;
           }
         }
@@ -5583,7 +5716,7 @@
       if (el) {
         const siteLabel = this.bookmarkFilterSite === "all" ? "\u5168\u90E8\u7AD9\u70B9" : this.bookmarkFilterSite.toUpperCase();
         const sortLabel = this.bookmarkSort === "recent" ? "\u6700\u8FD1\u6536\u85CF" : this.bookmarkSort === "oldest" ? "\u6700\u65E9\u6536\u85CF" : this.bookmarkSort === "views" ? "\u64AD\u653E\u6700\u591A" : "\u65F6\u957F\u6700\u957F";
-        el.innerHTML = `${t("myBookmarks")} \xB7 ${siteLabel} \xB7 ${sortLabel} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">\u2190 \u8FD4\u56DE\u6392\u884C\u699C</button>`;
+        el.innerHTML = `${escapeHtml(t("myBookmarks"))} \xB7 ${escapeHtml(siteLabel)} \xB7 ${escapeHtml(sortLabel)} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">\u2190 \u8FD4\u56DE\u6392\u884C\u699C</button>`;
         const backBtn = document.getElementById("back-to-rankings-btn");
         backBtn == null ? void 0 : backBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
@@ -5631,25 +5764,26 @@
         container.innerHTML = `
                 <div class="empty-state">
                     <svg viewBox="0 0 24 24" fill="var(--text-400)"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
-                    <h3>${t("emptyTitle")}</h3>
+                    <h3>${escapeHtml(t("emptyTitle"))}</h3>
                     <p>${t("emptyDesc")}</p>
                 </div>
             `;
       }
     }
     renderErrorState() {
+      var _a;
       this.updateSectionTitle();
       const container = document.getElementById("grid-container");
       if (container) {
         container.innerHTML = `
                 <div class="empty-state">
                     <svg viewBox="0 0 24 24" fill="var(--accent-primary)"><path d="M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></svg>
-                    <h3>${t("errorTitle")}</h3>
-                    <p style="margin-bottom: 1.5rem">${t("errorDesc")}</p>
-                    <button class="retry-btn" onclick="document.dispatchEvent(new CustomEvent('xflow-retry'))">${t("retryConnect")}</button>
+                    <h3>${escapeHtml(t("errorTitle"))}</h3>
+                    <p style="margin-bottom: 1.5rem">${escapeHtml(t("errorDesc"))}</p>
+                    <button type="button" class="retry-btn" id="tm-retry-connect-btn">${escapeHtml(t("retryConnect"))}</button>
                 </div>
             `;
-        document.addEventListener("xflow-retry", () => {
+        (_a = document.getElementById("tm-retry-connect-btn")) == null ? void 0 : _a.addEventListener("click", () => {
           if (container) container.innerHTML = this.generateSkeletons();
           this.loadInitialData();
         }, { once: true });
@@ -5708,11 +5842,11 @@
       if (!item) return;
       this.hoverCard = card;
       card.classList.add("hover-playing", "auto-playing-no1");
-      let videoUrl = item.url || card.dataset.videoUrl || "";
+      let videoUrl = sanitizeHttpUrl(item.url || card.dataset.videoUrl || "");
       if (!videoUrl) {
         try {
           const resolved = await this.pool.loadDetails(item);
-          videoUrl = (resolved == null ? void 0 : resolved.url) || "";
+          videoUrl = sanitizeHttpUrl((resolved == null ? void 0 : resolved.url) || "");
           if (videoUrl) {
             card.setAttribute("data-video-url", videoUrl);
           }
@@ -5768,11 +5902,13 @@
       for (let i = startIndex; i < list.length; i++) {
         const item = list[i];
         const rankNum = i + 1;
-        let rankClass = rankNum === 1 ? "rank-1" : rankNum === 2 ? "rank-2" : rankNum === 3 ? "rank-3" : "";
+        const rankClass = rankNum === 1 ? "rank-1" : rankNum === 2 ? "rank-2" : rankNum === 3 ? "rank-3" : "";
         const isDownloaded = downloadedSet.has(item.id);
+        const safeUrl = sanitizeHttpUrl(item.url);
+        const safeThumb = sanitizeHttpUrl(item.thumbnail);
         html += `
-            <div class="media-card" style="animation-delay: ${i % 20 * 0.05}s" data-index="${i}" ${item.url ? `data-video-url="${escapeHtml(item.url)}"` : ""} role="button" tabindex="0" aria-label="${escapeHtml(item.title || "Video card")}">
-                <img src="${item.thumbnail}" alt="${escapeHtml(item.title || "Thumbnail")}" class="card-img" loading="lazy" referrerpolicy="no-referrer">
+            <div class="media-card" style="animation-delay: ${i % 20 * 0.05}s" data-index="${i}" ${safeUrl ? `data-video-url="${escapeHtml(safeUrl)}"` : ""} role="button" tabindex="0" aria-label="${escapeHtml(item.title || "Video card")}">
+                <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title || "Thumbnail")}" class="card-img" loading="lazy" referrerpolicy="no-referrer">
                 <div class="card-overlay"></div>
                 <div class="card-rank ${rankClass}">No.${rankNum}</div>
                 ${isDownloaded ? '<div class="card-downloaded-badge">\u2713 \u5DF2\u4E0B\u8F7D</div>' : ""}
