@@ -1,5 +1,6 @@
 import { Sandbox } from './ui/Sandbox';
-import { initI18n } from './utils/i18n';
+import { initI18n, t } from './utils/i18n';
+import { escapeHtml } from './utils/Format';
 
 /**
  * X-Flow 页面接管 — 三层防御策略
@@ -103,6 +104,7 @@ try { window.location.assign = (() => {}) as any; } catch (_) {}
 try { window.location.reload = (() => {}) as any; } catch (_) {}
 try { window.history.pushState = (() => {}) as any; } catch (_) {}
 try { window.history.replaceState = (() => {}) as any; } catch (_) {}
+(window as any).__XFLOW_ORIG_OPEN__ = typeof window.open === 'function' ? window.open.bind(window) : null;
 window.open = () => null;
 
 // 1c. window.stop() — 取消所有挂起的网络请求（React chunk 加载）
@@ -135,6 +137,8 @@ window.requestAnimationFrame = () => 0;
 // ═══════════════════════════════════════════════════════════════
 const _isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
                   (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 0);
+
+initI18n();
 
 const _htmlContent = [
     '<head>',
@@ -180,8 +184,8 @@ const _htmlContent = [
             '<path d="M12 2L2 22h20L12 2zm0 6l6 12H6l6-12z"/>',
         '</svg>',
         '<div class="xf-splash-brand">X-FLOW</div>',
-        '<div class="xf-splash-tagline">极境流媒体排行榜</div>',
-        '<div id="xflow-splash-status">正在初始化 ···</div>',
+        `<div class="xf-splash-tagline">${escapeHtml(t('splashTagline'))}</div>`,
+        `<div id="xflow-splash-status">${escapeHtml(t('splashInit'))}</div>`,
         '<div class="xf-splash-track">',
             '<div id="xflow-splash-bar"></div>',
         '</div>',

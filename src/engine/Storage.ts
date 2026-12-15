@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
     DOWNLOADED: 'xflow_downloaded_v1',
     LIKES: 'xflow_likes_v1',
     VOLUME: 'xflow_volume',
+    VOLUME_LEASE: 'xflow_volume_lease_v1',
     PLAYBACK_RATE: 'xflow_playback_rate',
 };
 

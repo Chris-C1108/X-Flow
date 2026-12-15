@@ -1,7 +1,7 @@
 import { escapeHtml, sanitizeHttpUrl } from '../utils/Format';
 import { loadGM, saveGM, STORAGE_KEYS } from '../engine/Storage';
-import { t } from '../utils/i18n';
-import { showConfirmModal } from '../utils/Dom';
+import { t, tFormat } from '../utils/i18n';
+import { showConfirmModal, openExternalTab } from '../utils/Dom';
 import { copyToClipboard } from '../utils/Clipboard';
 
 export interface AuthorPanelHost {
@@ -44,12 +44,12 @@ export class AuthorPanel {
                 <div class="tm-author-batch-row">
                     <label class="bookmark-chk-label">
                         <input type="checkbox" class="bookmark-chk-input" id="tm-author-batch-downloaded-chk" checked>
-                        ${escapeHtml(t('includeDownloaded'))}
+                        <span class="tm-author-include-label">${escapeHtml(t('includeDownloaded'))}</span>
                     </label>
                     <div class="tm-author-batch-actions">
-                        <button type="button" class="bookmark-copy-btn" id="tm-author-select-all-btn">全选</button>
+                        <button type="button" class="bookmark-copy-btn" id="tm-author-select-all-btn">${escapeHtml(t('selectAll'))}</button>
                         <button type="button" class="bookmark-copy-btn is-hidden" id="tm-author-batch-copy-btn">${escapeHtml(t('copyLinks'))}</button>
-                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="tm-author-cancel-select-btn">取消</button>
+                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="tm-author-cancel-select-btn">${escapeHtml(t('cancel'))}</button>
                     </div>
                 </div>
                 <div class="tm-author-videos-grid" id="tm-author-videos-grid"></div>
@@ -75,6 +75,14 @@ export class AuthorPanel {
 
         this.panel.querySelector('#tm-author-close')?.addEventListener('click', () => {
             this.close();
+        });
+
+        this.panel.querySelector('#tm-author-external-link')?.addEventListener('click', (e) => {
+            const link = e.currentTarget as HTMLAnchorElement | null;
+            if (!link) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openExternalTab(link.href);
         });
 
         let startX = 0;
@@ -152,7 +160,7 @@ export class AuthorPanel {
             this.currentAuthorVideos = videos;
 
             if (videos.length === 0) {
-                gridEl.innerHTML = '<div class="tm-comment-empty">暂无相关视频</div>';
+                gridEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t('noRelatedVideos'))}</div>`;
                 return;
             }
 
@@ -173,6 +181,15 @@ export class AuthorPanel {
 
         const copyBtn = this.host.uiLayer.querySelector('#tm-author-batch-copy-btn');
         if (copyBtn) copyBtn.textContent = t('copyLinks');
+
+        const selectBtn = this.host.uiLayer.querySelector('#tm-author-select-all-btn');
+        if (selectBtn) selectBtn.textContent = t('selectAll');
+
+        const cancelBtn = this.host.uiLayer.querySelector('#tm-author-cancel-select-btn');
+        if (cancelBtn) cancelBtn.textContent = t('cancel');
+
+        const includeLabel = this.host.uiLayer.querySelector('.tm-author-include-label');
+        if (includeLabel) includeLabel.textContent = t('includeDownloaded');
     }
 
     private resetBatchControls(): void {
@@ -191,7 +208,7 @@ export class AuthorPanel {
         const visibleVideos = includeDownloaded ? videos : videos.filter(v => !downloadedSet.has(String(v.id)));
 
         if (visibleVideos.length === 0) {
-            gridEl.innerHTML = '<div class="tm-comment-empty">暂无相关视频</div>';
+            gridEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t('noRelatedVideos'))}</div>`;
             return;
         }
 
@@ -203,7 +220,7 @@ export class AuthorPanel {
                 <div class="tm-author-video-card" data-id="${escapeHtml(String(video.id ?? ''))}" data-index="${idx}">
                     <img src="${escapeHtml(safeThumb)}" alt="Thumbnail" loading="lazy" referrerpolicy="no-referrer" />
                     ${durationStr ? `<span class="duration">${escapeHtml(durationStr)}</span>` : ''}
-                    ${isDownloaded ? '<div class="tm-downloaded-badge">✓ 已下载</div>' : ''}
+                    ${isDownloaded ? `<div class="tm-downloaded-badge">${escapeHtml(t('downloadedBadge'))}</div>` : ''}
                 </div>
             `;
         }).join('');
@@ -320,8 +337,8 @@ export class AuthorPanel {
                 }, 1500);
 
                 showConfirmModal(
-                    '标记已下载',
-                    `已复制 ${links.length} 个视频链接。是否将这些视频标记为已下载？`,
+                    t('markDownloadedTitle'),
+                    tFormat('markDownloadedMessage', { count: links.length }),
                     () => {
                         const downloaded = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []) as string[]);
                         copiedIds.forEach(id => downloaded.add(id));
@@ -332,7 +349,7 @@ export class AuthorPanel {
                             if (downloaded.has(id) && !card.querySelector('.tm-downloaded-badge')) {
                                 const badge = document.createElement('div');
                                 badge.className = 'tm-downloaded-badge';
-                                badge.textContent = '✓ 已下载';
+                                badge.textContent = t('downloadedBadge');
                                 card.appendChild(badge);
                             }
                         });

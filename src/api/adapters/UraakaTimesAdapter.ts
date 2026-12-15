@@ -90,7 +90,7 @@ export class UraakaTimesAdapter implements SiteAdapter {
 
             const tweetIdStr = String(item.tweet_id || '');
             if (!tweetIdStr || tweetIdStr.startsWith('promoted_')) return;
-            if (item.is_super_promoted || item.myfans_promote) return;
+            if (item.is_super_promoted) return;
 
             const directVid = item.video.find(
                 (v) => !v.is_myfans_sample && typeof v.video_link === 'string' && v.video_link.includes('video.twimg.com')

@@ -1,5 +1,7 @@
 import { Layout } from './Layout';
 import { log } from '../utils/Logger';
+import { escapeHtml } from '../utils/Format';
+import { t } from '../utils/i18n';
 import appCssText from '../styles/index.css?inline';
 
 /**
@@ -240,9 +242,9 @@ export class Sandbox {
         banner.id = 'xflow-net-banner';
         banner.innerHTML = [
             '<div class="xflow-net-banner-inner">',
-                '<span class="xflow-net-banner-title">⚠ 网络环境异常</span>',
+                `<span class="xflow-net-banner-title">${escapeHtml(t('netBannerTitle'))}</span>`,
                 '<br>',
-                '<span class="xflow-net-banner-desc">当前网络环境不稳定，请合法合规访问境外网站</span>',
+                `<span class="xflow-net-banner-desc">${escapeHtml(t('netBannerDesc'))}</span>`,
             '</div>',
             '<button type="button" id="xflow-net-banner-close" class="xflow-net-banner-close">✕</button>',
         ].join('');

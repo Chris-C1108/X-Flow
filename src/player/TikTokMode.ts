@@ -7,7 +7,9 @@ import { escapeHtml, sanitizeHttpUrl, sanitizeCssUrl } from '../utils/Format';
 import { loadJSON, loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
 import { AdapterManager } from '../api/adapters/AdapterManager';
 import { t } from '../utils/i18n';
+import { openExternalTab } from '../utils/Dom';
 import { ProgressManager } from '../engine/ProgressManager';
+import { VolumeLeaseController } from '../engine/VolumeLease';
 
 export class TikTokMode {
     public isOpen: boolean = false;
@@ -18,6 +20,7 @@ export class TikTokMode {
     private controls: PlaybackControls;
     private commentDrawer: CommentDrawer;
     private authorPanel: AuthorPanel;
+    private volumeLease = new VolumeLeaseController();
     private currentIndex: number = 0;
     private loop: boolean;
     private bookmarks: Set<string>;
@@ -72,6 +75,10 @@ export class TikTokMode {
             onTogglePlay: () => this.togglePlayCurrent(),
             onUpdateSwipeTransform: (deltaY) => this.vl.updateTransforms(this.currentIndex, deltaY),
             onSetSwipeTransition: (enable) => this.vl.setTransition(enable),
+            onAudioStateChange: (action) => {
+                if (action === 'unmute') this.volumeLease.recordAudible();
+                else this.volumeLease.recordExplicitMute();
+            },
         });
 
         this.commentDrawer = new CommentDrawer({
@@ -117,6 +124,7 @@ export class TikTokMode {
         this.commentDrawer.init();
         this.authorPanel.init();
         this.bindActionButtons();
+        this.bindVolumeLease();
     }
 
     public openModal(index: number, startTime?: number): void {
@@ -124,6 +132,10 @@ export class TikTokMode {
         this.isOpen = true;
         this.modal.style.display = 'block';
         setTimeout(() => { if (this.isOpen) this.modal.classList.add('active'); }, 20);
+
+        if (this.volumeLease.shouldDefaultMute()) {
+            this.controls.setMuted(true, false);
+        }
 
         this.currentIndex = index;
         this.pendingStartTime = startTime || 0;
@@ -169,15 +181,18 @@ export class TikTokMode {
         if (!this.uiLayer) return;
         this.commentDrawer.retranslateUI();
         this.authorPanel.retranslateUI();
-        const setTxt = (sel: string, key: string) => {
+        this.vl.retranslateUI();
+        ([
+            ['#tm-back-playlist-btn', 'backPlaylist'],
+            ['#tm-speed-tip', 'speedTip'],
+            ['#tm-bookmark-btn .txt', 'actionBookmark'],
+            ['#tm-author-btn .txt', 'actionProfile'],
+            ['#tm-download-btn .txt', 'actionDownload'],
+            ['#tm-library-btn .txt', 'myBookmarks'],
+        ] as const).forEach(([sel, key]) => {
             const el = this.uiLayer.querySelector(sel);
             if (el) el.textContent = t(key);
-        };
-        setTxt('#tm-speed-tip', 'speedTip');
-        setTxt('#tm-bookmark-btn .txt', 'actionBookmark');
-        setTxt('#tm-author-btn .txt', 'actionProfile');
-        setTxt('#tm-download-btn .txt', 'actionDownload');
-        setTxt('#tm-library-btn .txt', 'myBookmarks');
+        });
     }
 
     private buildUiTemplate(): string {
@@ -185,20 +200,15 @@ export class TikTokMode {
             <div class="tm-topbar">
                 <div class="tm-pill" id="tm-count" aria-live="polite">1 / 1</div>
                 <div class="tm-top-actions">
-                    <button type="button" class="tm-btn tm-back-playlist-btn is-hidden" id="tm-back-playlist-btn" aria-label="Back to previous playlist" tabindex="0">← 返回</button>
+                    <button type="button" class="tm-btn tm-back-playlist-btn is-hidden" id="tm-back-playlist-btn" aria-label="Back to previous playlist" tabindex="0">${escapeHtml(t('backPlaylist'))}</button>
                     <button type="button" class="tm-btn tm-speed-btn" id="tm-speed-btn" aria-label="Playback speed" tabindex="0"><span id="tm-speed-label">1×</span></button>
                     <button type="button" class="tm-btn is-hidden" id="tm-pip-btn" aria-label="Picture in picture" tabindex="0"><svg viewBox="0 0 24 24"><path d="M19 7h-8v6h8V7zm2-4H3c-1.1 0-2 .9-2 2v14c0 1.1.9 1.98 2 1.98h18c1.1 0 2-.88 2-1.98V5c0-1.1-.9-2-2-2zm0 16.01H3V4.99h18v14.02z"/></svg></button>
                     <button type="button" class="tm-btn" id="tm-close-btn" aria-label="Close" tabindex="0"><svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
                 </div>
             </div>
-            <div class="tm-speed-panel" id="tm-speed-panel">
-                <button type="button" class="tm-speed-option" data-rate="0.5">0.5×</button>
-                <button type="button" class="tm-speed-option" data-rate="0.75">0.75×</button>
-                <button type="button" class="tm-speed-option active" data-rate="1">1×</button>
-                <button type="button" class="tm-speed-option" data-rate="1.25">1.25×</button>
-                <button type="button" class="tm-speed-option" data-rate="1.5">1.5×</button>
-                <button type="button" class="tm-speed-option" data-rate="2">2×</button>
-            </div>
+            <div class="tm-speed-panel" id="tm-speed-panel">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(r =>
+                `<button type="button" class="tm-speed-option${r === 1 ? ' active' : ''}" data-rate="${r}">${r}×</button>`
+            ).join('')}</div>
             <div class="tm-center-icon" id="tm-center-icon"><svg id="tm-center-svg" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
             <div class="tm-info"><div class="tm-author-name" id="tm-author-name"></div><h2 class="tm-title" id="tm-title"></h2></div>
             <div class="tm-volume-wrap" id="tm-volume-wrap">
@@ -257,14 +267,10 @@ export class TikTokMode {
         });
 
         this.uiLayer.querySelector('#tm-library-btn')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.closeModal();
-            this.onLibraryClickCallback?.();
+            e.stopPropagation(); this.closeModal(); this.onLibraryClickCallback?.();
         });
-
         this.uiLayer.querySelector('#tm-back-playlist-btn')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.restorePlaylist();
+            e.stopPropagation(); this.restorePlaylist();
         });
 
         this.uiLayer.querySelector('#tm-download-btn')?.addEventListener('click', (e) => {
@@ -273,14 +279,7 @@ export class TikTokMode {
             if (!list.length) return;
             const item = list[this.currentIndex];
             const safeUrl = sanitizeHttpUrl(item.url);
-            if (safeUrl) {
-                const a = document.createElement('a');
-                a.href = safeUrl;
-                a.download = item.title || 'video.mp4';
-                a.target = '_blank';
-                a.rel = 'noopener';
-                a.click();
-
+            if (safeUrl && openExternalTab(safeUrl)) {
                 const id = String(item.id);
                 const downloaded = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []) as string[]);
                 downloaded.add(id);
@@ -393,12 +392,10 @@ export class TikTokMode {
         const resolvedItem = await loadPromise;
         if (video.getAttribute('data-index') !== idxStr) return;
         const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
+        if (safeVideoUrl && video.src !== safeVideoUrl) video.src = safeVideoUrl;
         if (logicalIndex === this.currentIndex) {
-            if (safeVideoUrl && video.src !== safeVideoUrl) video.src = safeVideoUrl;
             this.playCurrent();
             this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
-        } else if (safeVideoUrl && video.src !== safeVideoUrl) {
-            video.src = safeVideoUrl;
         }
     }
 
@@ -442,7 +439,7 @@ export class TikTokMode {
         const videoId = String(item.id);
         const cleanName = this.getCleanBloggerName(item.authorDisplayName || item.tweet_account || '');
         if (this.authorText) this.authorText.textContent = cleanName;
-        this.titleText.textContent = item.isDetailsLoaded ? (item.title || '') : 'Loading...';
+        this.titleText.textContent = item.isDetailsLoaded ? (item.title || '') : t('loadingText');
         this.titleText.style.display = item.title ? '' : 'none';
 
         this.updateCountUI();
@@ -461,15 +458,8 @@ export class TikTokMode {
 
         if (startTime > 0 && item.url && video.src === sanitizeHttpUrl(item.url)) {
             this.pendingStartTime = 0;
-            if (video.readyState >= 1) {
-                video.currentTime = startTime;
-            } else {
-                const onMetadata = () => {
-                    video.currentTime = startTime;
-                    video.removeEventListener('loadedmetadata', onMetadata);
-                };
-                video.addEventListener('loadedmetadata', onMetadata);
-            }
+            if (video.readyState >= 1) video.currentTime = startTime;
+            else video.addEventListener('loadedmetadata', () => { video.currentTime = startTime; }, { once: true });
         }
 
         video.play().catch(e => console.log('Autoplay prevented', e));
@@ -478,11 +468,8 @@ export class TikTokMode {
         if (authorBtn) {
             authorBtn.classList.remove('is-hidden');
             const btnText = authorBtn.querySelector('.txt');
-            if (btnText) btnText.textContent = cleanName || '博主';
-            authorBtn.onclick = (e) => {
-                e.stopPropagation();
-                void this.authorPanel.open();
-            };
+            if (btnText) btnText.textContent = cleanName || t('authorFallback');
+            authorBtn.onclick = (e) => { e.stopPropagation(); void this.authorPanel.open(); };
         }
 
         video.onleavepictureinpicture = () => {
@@ -538,12 +525,8 @@ export class TikTokMode {
     private async preloadNode(logicalIndex: number): Promise<void> {
         const list = this.pool.getDataPool();
         if (logicalIndex < 0 || logicalIndex >= list.length) return;
-
-        const item = list[logicalIndex];
-        const node = this.vl.getNode(logicalIndex);
-        const video = node.querySelector('.tm-video') as HTMLVideoElement;
-        const resolvedItem = await this.pool.loadDetails(item);
-
+        const video = this.vl.getNode(logicalIndex).querySelector('.tm-video') as HTMLVideoElement;
+        const resolvedItem = await this.pool.loadDetails(list[logicalIndex]);
         if (video.getAttribute('data-index') === logicalIndex.toString() && logicalIndex !== this.currentIndex) {
             video.preload = 'auto';
             const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
@@ -574,5 +557,19 @@ export class TikTokMode {
 
     private getCleanBloggerName(name: string): string {
         return name ? name.replace(/的视频(空间)?$/g, '').trim() : '';
+    }
+
+    private bindVolumeLease(): void {
+        this.volumeLease.attachLifecycleListeners({
+            isOpen: () => this.isOpen,
+            isActivelyPlayingAudible: () => !this.controls.getIsMuted() && !this.getCurrentVideo().paused,
+            applyDefaultMute: () => this.controls.setMuted(true, false),
+        });
+        const syncAudible = () => { if (this.isOpen && !this.controls.getIsMuted()) this.volumeLease.recordAudible(); };
+        this.vl.getNodes().forEach(n => {
+            const v = n.querySelector('.tm-video') as HTMLVideoElement | null;
+            v?.addEventListener('play', syncAudible);
+            v?.addEventListener('pause', syncAudible);
+        });
     }
 }

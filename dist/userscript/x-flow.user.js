@@ -1961,7 +1961,7 @@
         if (!item || !Array.isArray(item.video) || item.video.length === 0) return;
         const tweetIdStr = String(item.tweet_id || "");
         if (!tweetIdStr || tweetIdStr.startsWith("promoted_")) return;
-        if (item.is_super_promoted || item.myfans_promote) return;
+        if (item.is_super_promoted) return;
         const directVid = item.video.find(
           (v) => !v.is_myfans_sample && typeof v.video_link === "string" && v.video_link.includes("video.twimg.com")
         );
@@ -2629,43 +2629,6 @@
       await Promise.all(workers);
     }
   }
-  const escapeMap = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  };
-  function escapeHtml(str) {
-    return String(str ?? "").replace(/[&<>"']/g, (s) => escapeMap[s] || s);
-  }
-  function sanitizeHttpUrl(raw) {
-    const s = String(raw ?? "").trim();
-    if (!s) return "";
-    if (s.startsWith("/") && !s.startsWith("//")) return s;
-    try {
-      const u = new URL(s);
-      return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
-    } catch {
-      return "";
-    }
-  }
-  function sanitizeCssUrl(raw) {
-    const safeUrl = sanitizeHttpUrl(raw);
-    if (!safeUrl) return "";
-    return safeUrl.replace(/["'\\()]/g, "\\$&");
-  }
-  function formatTime(seconds) {
-    if (!isFinite(seconds) || seconds < 0) return "0:00";
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    return `${m}:${String(s).padStart(2, "0")}`;
-  }
-  function formatCount(num) {
-    if (num >= 1e8) return (num / 1e8).toFixed(1).replace(/\.0$/, "") + "\u4EBF";
-    if (num >= 1e4) return (num / 1e4).toFixed(1).replace(/\.0$/, "") + "\u4E07";
-    return String(num || 0);
-  }
   const LOCAL_BACKUP_PREFIX = "xflow_gm_bak_";
   class ReactiveStoreManager {
     constructor() {
@@ -2808,6 +2771,7 @@
     DOWNLOADED: "xflow_downloaded_v1",
     LIKES: "xflow_likes_v1",
     VOLUME: "xflow_volume",
+    VOLUME_LEASE: "xflow_volume_lease_v1",
     PLAYBACK_RATE: "xflow_playback_rate"
   };
   function loadJSON(key, fallback) {
@@ -2876,6 +2840,37 @@
       actionBookmark: "\u6536\u85CF",
       actionProfile: "\u4E3B\u9875",
       actionDownload: "\u4E0B\u8F7D",
+      confirmYes: "\u662F",
+      confirmNo: "\u5426",
+      markDownloadedTitle: "\u6807\u8BB0\u5DF2\u4E0B\u8F7D",
+      markDownloadedMessage: "\u5DF2\u590D\u5236 {count} \u4E2A\u89C6\u9891\u94FE\u63A5\u3002\u662F\u5426\u5C06\u8FD9\u4E9B\u89C6\u9891\u6807\u8BB0\u4E3A\u5DF2\u4E0B\u8F7D\uFF1F",
+      downloadedBadge: "\u2713 \u5DF2\u4E0B\u8F7D",
+      batchActions: "\u6279\u91CF\u64CD\u4F5C",
+      selectAll: "\u5168\u9009",
+      cancel: "\u53D6\u6D88",
+      backPlaylist: "\u2190 \u8FD4\u56DE",
+      backToRankings: "\u2190 \u8FD4\u56DE\u6392\u884C\u699C",
+      allSites: "\u5168\u90E8\u7AD9\u70B9",
+      sortRecentBookmark: "\u6700\u8FD1\u6536\u85CF",
+      sortOldestBookmark: "\u6700\u65E9\u6536\u85CF",
+      siteXiaoHuangNiao: "\u5C0F\u9EC4\u9E1F",
+      justNow: "\u521A\u521A",
+      noCommentsYet: "\u6682\u65E0\u8BC4\u8BBA\uFF0C\u5FEB\u6765\u62A2\u6C99\u53D1\uFF01",
+      commentLoadFailed: "\u52A0\u8F7D\u8BC4\u8BBA\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5",
+      commentPostFailed: "\u53D1\u9001\u8BC4\u8BBA\u5931\u8D25",
+      authorFallback: "\u535A\u4E3B",
+      loadingText: "\u52A0\u8F7D\u4E2D...",
+      gestureFastForward: "2x \u5FEB\u8FDB\u4E2D \u25B6\u25B6",
+      netBannerTitle: "\u26A0 \u7F51\u7EDC\u73AF\u5883\u5F02\u5E38",
+      netBannerDesc: "\u5F53\u524D\u7F51\u7EDC\u73AF\u5883\u4E0D\u7A33\u5B9A\uFF0C\u8BF7\u5408\u6CD5\u5408\u89C4\u8BBF\u95EE\u5883\u5916\u7F51\u7AD9",
+      splashTagline: "\u6781\u5883\u6D41\u5A92\u4F53\u6392\u884C\u699C",
+      splashInit: "\u6B63\u5728\u521D\u59CB\u5316 \xB7\xB7\xB7",
+      checkUpdate: "\u68C0\u67E5\u66F4\u65B0",
+      checkingUpdate: "\u68C0\u67E5\u4E2D...",
+      upToDate: "\u5DF2\u662F\u6700\u65B0",
+      updateAvailableTitle: "\u53D1\u73B0\u65B0\u7248\u672C",
+      updateAvailableMessage: "\u53D1\u73B0\u65B0\u7248\u672C v{version}\uFF0C\u662F\u5426\u524D\u5F80\u5B89\u88C5\u66F4\u65B0\uFF1F",
+      updateCheckFailed: "\u68C0\u67E5\u5931\u8D25",
       daily: "\u65E5\u699C",
       weekly: "\u5468\u699C",
       monthly: "\u6708\u699C",
@@ -2898,6 +2893,23 @@
       cosplay: "\u89D2\u8272\u626E\u6F14",
       talent: "\u660E\u661F",
       random: "\u968F\u673A",
+      sortByDuration: "\u6309\u65F6\u957F",
+      recentlyAdded: "\u6700\u8FD1\u6DFB\u52A0",
+      dur0to5: "0-5\u5206\u949F",
+      dur5to15: "5-15\u5206\u949F",
+      dur15to30: "15-30\u5206\u949F",
+      dur30to60: "30\u5206\u949F-1\u5C0F\u65F6",
+      durOver60: "1\u5C0F\u65F6\u4EE5\u4E0A",
+      amateur: "\u7D20\u4EBA",
+      genitals: "\u79C1\u5904",
+      archivesRank: "\u8BDD\u9898\u6392\u884C",
+      popular: "\u70ED\u95E8",
+      mostDownloaded: "\u4E0B\u8F7D\u6700\u591A",
+      randomDiscovery: "\u968F\u673A\u53D1\u73B0",
+      hiddenGems: "\u5B9D\u85CF\u89C6\u9891",
+      risingHot: "\u6025\u4E0A\u5347",
+      topLikes: "\u9AD8\u8BC4\u4EF7",
+      earliestAdded: "\u6700\u65E9\u6536\u5F55",
       allHot: "\u5168\u90E8\u70ED\u95E8",
       todayHot: "\u4ECA\u65E5\u70ED\u95E8",
       weekHot: "\u672C\u5468\u70ED\u95E8",
@@ -2960,6 +2972,37 @@
       actionBookmark: "\u6536\u85CF",
       actionProfile: "\u4E3B\u9801",
       actionDownload: "\u4E0B\u8F09",
+      confirmYes: "\u662F",
+      confirmNo: "\u5426",
+      markDownloadedTitle: "\u6A19\u8A18\u5DF2\u4E0B\u8F09",
+      markDownloadedMessage: "\u5DF2\u8907\u88FD {count} \u500B\u5F71\u7247\u9023\u7D50\u3002\u662F\u5426\u5C07\u9019\u4E9B\u5F71\u7247\u6A19\u8A18\u70BA\u5DF2\u4E0B\u8F09\uFF1F",
+      downloadedBadge: "\u2713 \u5DF2\u4E0B\u8F09",
+      batchActions: "\u6279\u91CF\u64CD\u4F5C",
+      selectAll: "\u5168\u9078",
+      cancel: "\u53D6\u6D88",
+      backPlaylist: "\u2190 \u8FD4\u56DE",
+      backToRankings: "\u2190 \u8FD4\u56DE\u6392\u884C\u699C",
+      allSites: "\u5168\u90E8\u7AD9\u9EDE",
+      sortRecentBookmark: "\u6700\u8FD1\u6536\u85CF",
+      sortOldestBookmark: "\u6700\u65E9\u6536\u85CF",
+      siteXiaoHuangNiao: "\u5C0F\u9EC3\u9CE5",
+      justNow: "\u525B\u525B",
+      noCommentsYet: "\u66AB\u7121\u8A55\u8AD6\uFF0C\u5FEB\u4F86\u6436\u6C99\u767C\uFF01",
+      commentLoadFailed: "\u52A0\u8F09\u8A55\u8AD6\u5931\u6557\uFF0C\u8ACB\u91CD\u8A66",
+      commentPostFailed: "\u767C\u9001\u8A55\u8AD6\u5931\u6557",
+      authorFallback: "\u535A\u4E3B",
+      loadingText: "\u52A0\u8F09\u4E2D...",
+      gestureFastForward: "2x \u5FEB\u9032\u4E2D \u25B6\u25B6",
+      netBannerTitle: "\u26A0 \u7DB2\u7D61\u74B0\u5883\u7570\u5E38",
+      netBannerDesc: "\u7576\u524D\u7DB2\u7D61\u74B0\u5883\u4E0D\u7A69\u5B9A\uFF0C\u8ACB\u5408\u6CD5\u5408\u898F\u8A2A\u554F\u5883\u5916\u7DB2\u7AD9",
+      splashTagline: "\u6975\u5883\u6D41\u5A92\u9AD4\u6392\u884C\u699C",
+      splashInit: "\u6B63\u5728\u521D\u59CB\u5316 \xB7\xB7\xB7",
+      checkUpdate: "\u6AA2\u67E5\u66F4\u65B0",
+      checkingUpdate: "\u6AA2\u67E5\u4E2D...",
+      upToDate: "\u5DF2\u662F\u6700\u65B0",
+      updateAvailableTitle: "\u767C\u73FE\u65B0\u7248\u672C",
+      updateAvailableMessage: "\u767C\u73FE\u65B0\u7248\u672C v{version}\uFF0C\u662F\u5426\u524D\u5F80\u5B89\u88DD\u66F4\u65B0\uFF1F",
+      updateCheckFailed: "\u6AA2\u67E5\u5931\u6557",
       daily: "\u65E5\u699C",
       weekly: "\u5468\u699C",
       monthly: "\u6708\u699C",
@@ -2982,6 +3025,23 @@
       cosplay: "\u89D2\u8272\u626E\u6F14",
       talent: "\u660E\u661F",
       random: "\u96A8\u6A5F",
+      sortByDuration: "\u6309\u6642\u9577",
+      recentlyAdded: "\u6700\u8FD1\u6DFB\u52A0",
+      dur0to5: "0-5\u5206\u9418",
+      dur5to15: "5-15\u5206\u9418",
+      dur15to30: "15-30\u5206\u9418",
+      dur30to60: "30\u5206\u9418-1\u5C0F\u6642",
+      durOver60: "1\u5C0F\u6642\u4EE5\u4E0A",
+      amateur: "\u7D20\u4EBA",
+      genitals: "\u79C1\u8655",
+      archivesRank: "\u8A71\u984C\u6392\u884C",
+      popular: "\u71B1\u9580",
+      mostDownloaded: "\u4E0B\u8F09\u6700\u591A",
+      randomDiscovery: "\u96A8\u6A5F\u767C\u73FE",
+      hiddenGems: "\u5BF6\u85CF\u5F71\u7247",
+      risingHot: "\u6025\u4E0A\u5347",
+      topLikes: "\u9AD8\u8A55\u50F9",
+      earliestAdded: "\u6700\u65E9\u6536\u9304",
       allHot: "\u5168\u90E8\u71B1\u9580",
       todayHot: "\u4ECA\u65E5\u71B1\u9580",
       weekHot: "\u672C\u9031\u71B1\u9580",
@@ -3044,8 +3104,39 @@
       actionBookmark: "\u304A\u6C17\u306B\u5165\u308A",
       actionProfile: "\u30D7\u30ED\u30D5\u30A3\u30FC\u30EB",
       actionDownload: "\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9",
+      confirmYes: "\u306F\u3044",
+      confirmNo: "\u3044\u3044\u3048",
+      markDownloadedTitle: "\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u6E08\u307F\u306B\u3059\u308B",
+      markDownloadedMessage: "{count} \u4EF6\u306E\u52D5\u753B\u30EA\u30F3\u30AF\u3092\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F\u3002\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u6E08\u307F\u3068\u3057\u3066\u30DE\u30FC\u30AF\u3057\u307E\u3059\u304B\uFF1F",
+      downloadedBadge: "\u2713 \u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u6E08",
+      batchActions: "\u4E00\u62EC\u64CD\u4F5C",
+      selectAll: "\u3059\u3079\u3066\u9078\u629E",
+      cancel: "\u30AD\u30E3\u30F3\u30BB\u30EB",
+      backPlaylist: "\u2190 \u623B\u308B",
+      backToRankings: "\u2190 \u30E9\u30F3\u30AD\u30F3\u30B0\u306B\u623B\u308B",
+      allSites: "\u3059\u3079\u3066\u306E\u30B5\u30A4\u30C8",
+      sortRecentBookmark: "\u6700\u8FD1\u306E\u4FDD\u5B58",
+      sortOldestBookmark: "\u6700\u53E4\u306E\u4FDD\u5B58",
+      siteXiaoHuangNiao: "\u5C0F\u9EC4\u9CE5",
+      justNow: "\u305F\u3063\u305F\u4ECA",
+      noCommentsYet: "\u30B3\u30E1\u30F3\u30C8\u306F\u307E\u3060\u3042\u308A\u307E\u305B\u3093",
+      commentLoadFailed: "\u30B3\u30E1\u30F3\u30C8\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
+      commentPostFailed: "\u30B3\u30E1\u30F3\u30C8\u306E\u9001\u4FE1\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
+      authorFallback: "\u6295\u7A3F\u8005",
+      loadingText: "\u8AAD\u307F\u8FBC\u307F\u4E2D...",
+      gestureFastForward: "2x \u65E9\u9001\u308A\u4E2D \u25B6\u25B6",
+      netBannerTitle: "\u26A0 \u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u7570\u5E38",
+      netBannerDesc: "\u901A\u4FE1\u74B0\u5883\u304C\u4E0D\u5B89\u5B9A\u3067\u3059\u3002\u9069\u5207\u306A\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u74B0\u5883\u3067\u30A2\u30AF\u30BB\u30B9\u3057\u3066\u304F\u3060\u3055\u3044",
+      splashTagline: "\u30E1\u30C7\u30A3\u30A2\u30E9\u30F3\u30AD\u30F3\u30B0",
+      splashInit: "\u521D\u671F\u5316\u4E2D \xB7\xB7\xB7",
+      checkUpdate: "\u66F4\u65B0\u3092\u78BA\u8A8D",
+      checkingUpdate: "\u78BA\u8A8D\u4E2D...",
+      upToDate: "\u6700\u65B0\u3067\u3059",
+      updateAvailableTitle: "\u65B0\u3057\u3044\u30D0\u30FC\u30B8\u30E7\u30F3",
+      updateAvailableMessage: "\u65B0\u3057\u3044\u30D0\u30FC\u30B8\u30E7\u30F3 v{version} \u304C\u5229\u7528\u53EF\u80FD\u3067\u3059\u3002\u66F4\u65B0\u30DA\u30FC\u30B8\u3092\u958B\u304D\u307E\u3059\u304B\uFF1F",
+      updateCheckFailed: "\u78BA\u8A8D\u5931\u6557",
       daily: "\u65E5\u699C",
-      weekly: "\u9031\u699C",
+      weekly: "\u9031\u9593",
       monthly: "\u6708\u9593",
       yearly: "\u5E74\u9593",
       allTime: "\u6BBF\u5802",
@@ -3066,6 +3157,23 @@
       cosplay: "\u30B3\u30B9\u30D7\u30EC",
       talent: "\u30BF\u30EC\u30F3\u30C8",
       random: "\u30E9\u30F3\u30C0\u30E0",
+      sortByDuration: "\u9577\u3055\u9806",
+      recentlyAdded: "\u65B0\u7740\u8FFD\u52A0",
+      dur0to5: "0-5\u5206",
+      dur5to15: "5-15\u5206",
+      dur15to30: "15-30\u5206",
+      dur30to60: "30\u5206-1\u6642\u9593",
+      durOver60: "1\u6642\u9593\u4EE5\u4E0A",
+      amateur: "\u7D20\u4EBA",
+      genitals: "\u5C40\u90E8",
+      archivesRank: "\u30A2\u30FC\u30AB\u30A4\u30D6",
+      popular: "\u4EBA\u6C17",
+      mostDownloaded: "\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u9806",
+      randomDiscovery: "\u30E9\u30F3\u30C0\u30E0\u767A\u898B",
+      hiddenGems: "\u6398\u308A\u51FA\u3057\u7269",
+      risingHot: "\u6025\u4E0A\u6607",
+      topLikes: "\u9AD8\u8A55\u4FA1",
+      earliestAdded: "\u6700\u53E4\u8FFD\u52A0",
       allHot: "\u3059\u3079\u3066\u306E\u4EBA\u6C17",
       todayHot: "\u672C\u65E5\u306E\u4EBA\u6C17",
       weekHot: "\u4ECA\u9031\u306E\u4EBA\u6C17",
@@ -3128,6 +3236,37 @@
       actionBookmark: "\uBD81\uB9C8\uD06C",
       actionProfile: "\uD504\uB85C\uD544",
       actionDownload: "\uB2E4\uC6B4\uB85C\uB4DC",
+      confirmYes: "\uC608",
+      confirmNo: "\uC544\uB2C8\uC694",
+      markDownloadedTitle: "\uB2E4\uC6B4\uB85C\uB4DC \uC644\uB8CC \uD45C\uC2DC",
+      markDownloadedMessage: "{count}\uAC1C\uC758 \uB3D9\uC601\uC0C1 \uB9C1\uD06C\uB97C \uBCF5\uC0AC\uD588\uC2B5\uB2C8\uB2E4. \uB2E4\uC6B4\uB85C\uB4DC \uC644\uB8CC\uB85C \uD45C\uC2DC\uD558\uC2DC\uACA0\uC2B5\uB2C8\uAE4C?",
+      downloadedBadge: "\u2713 \uB2E4\uC6B4\uB85C\uB4DC\uB428",
+      batchActions: "\uC77C\uAD04 \uC791\uC5C5",
+      selectAll: "\uC804\uCCB4 \uC120\uD0DD",
+      cancel: "\uCDE8\uC18C",
+      backPlaylist: "\u2190 \uB4A4\uB85C",
+      backToRankings: "\u2190 \uB7AD\uD0B9\uC73C\uB85C \uB3CC\uC544\uAC00\uAE30",
+      allSites: "\uC804\uCCB4 \uC0AC\uC774\uD2B8",
+      sortRecentBookmark: "\uCD5C\uADFC \uBD81\uB9C8\uD06C",
+      sortOldestBookmark: "\uC624\uB798\uB41C \uBD81\uB9C8\uD06C",
+      siteXiaoHuangNiao: "\uC0E4\uC624\uD669\uB0D0\uC624",
+      justNow: "\uBC29\uAE08 \uC804",
+      noCommentsYet: "\uC544\uC9C1 \uB313\uAE00\uC774 \uC5C6\uC2B5\uB2C8\uB2E4",
+      commentLoadFailed: "\uB313\uAE00\uC744 \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4",
+      commentPostFailed: "\uB313\uAE00 \uC804\uC1A1 \uC2E4\uD328",
+      authorFallback: "\uC791\uC131\uC790",
+      loadingText: "\uBD88\uB7EC\uC624\uB294 \uC911...",
+      gestureFastForward: "2x \uBE68\uB9AC\uAC10\uAE30 \u25B6\u25B6",
+      netBannerTitle: "\u26A0 \uB124\uD2B8\uC6CC\uD06C \uC5F0\uACB0 \uBD88\uC548\uC815",
+      netBannerDesc: "\uD604\uC7AC \uB124\uD2B8\uC6CC\uD06C \uD658\uACBD\uC774 \uBD88\uC548\uC815\uD569\uB2C8\uB2E4. \uC5F0\uACB0 \uC0C1\uD0DC\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694",
+      splashTagline: "\uBBF8\uB514\uC5B4 \uB7AD\uD0B9 \uD53C\uB4DC",
+      splashInit: "\uCD08\uAE30\uD654 \uC911 \xB7\xB7\xB7",
+      checkUpdate: "\uC5C5\uB370\uC774\uD2B8 \uD655\uC778",
+      checkingUpdate: "\uD655\uC778 \uC911...",
+      upToDate: "\uCD5C\uC2E0 \uBC84\uC804",
+      updateAvailableTitle: "\uC0C8 \uBC84\uC804 \uBC1C\uACAC",
+      updateAvailableMessage: "\uC0C8 \uBC84\uC804 v{version}\uC774 \uC788\uC2B5\uB2C8\uB2E4. \uC5C5\uB370\uC774\uD2B8 \uD398\uC774\uC9C0\uB85C \uC774\uB3D9\uD560\uAE4C\uC694?",
+      updateCheckFailed: "\uD655\uC778 \uC2E4\uD328",
       daily: "\uC77C\uAC04",
       weekly: "\uC8FC\uAC04",
       monthly: "\uC6D4\uAC04",
@@ -3150,6 +3289,23 @@
       cosplay: "\uCF54\uC2A4\uD504\uB808",
       talent: "\uC5F0\uC608\uC778",
       random: "\uB79C\uB364",
+      sortByDuration: "\uAE38\uC774 \uC21C",
+      recentlyAdded: "\uCD5C\uADFC \uCD94\uAC00",
+      dur0to5: "0-5\uBD84",
+      dur5to15: "5-15\uBD84",
+      dur15to30: "15-30\uBD84",
+      dur30to60: "30\uBD84-1\uC2DC\uAC04",
+      durOver60: "1\uC2DC\uAC04 \uC774\uC0C1",
+      amateur: "\uC77C\uBC18\uC778",
+      genitals: "\uC2E0\uCCB4",
+      archivesRank: "\uC544\uCE74\uC774\uBE0C",
+      popular: "\uC778\uAE30",
+      mostDownloaded: "\uB2E4\uC6B4\uB85C\uB4DC \uC21C",
+      randomDiscovery: "\uB79C\uB364 \uD0D0\uC0C9",
+      hiddenGems: "\uC228\uC740 \uBA85\uC791",
+      risingHot: "\uAE09\uC0C1\uC2B9",
+      topLikes: "\uB192\uC740 \uD3C9\uAC00",
+      earliestAdded: "\uCD5C\uCD08 \uB4F1\uB85D",
       allHot: "\uC804\uCCB4 \uC778\uAE30",
       todayHot: "\uC624\uB298 \uC778\uAE30",
       weekHot: "\uC774\uBC88 \uC8FC \uC778\uAE30",
@@ -3212,6 +3368,37 @@
       actionBookmark: "Bookmark",
       actionProfile: "Profile",
       actionDownload: "Download",
+      confirmYes: "Yes",
+      confirmNo: "No",
+      markDownloadedTitle: "Mark as Downloaded",
+      markDownloadedMessage: "Copied {count} video links. Mark these videos as downloaded?",
+      downloadedBadge: "\u2713 Downloaded",
+      batchActions: "Batch Actions",
+      selectAll: "Select All",
+      cancel: "Cancel",
+      backPlaylist: "\u2190 Back",
+      backToRankings: "\u2190 Back to Rankings",
+      allSites: "All Sites",
+      sortRecentBookmark: "Recently Saved",
+      sortOldestBookmark: "Oldest Saved",
+      siteXiaoHuangNiao: "XiaoHuangNiao",
+      justNow: "Just now",
+      noCommentsYet: "No comments yet. Be the first!",
+      commentLoadFailed: "Failed to load comments",
+      commentPostFailed: "Failed to post comment",
+      authorFallback: "Author",
+      loadingText: "Loading...",
+      gestureFastForward: "2x Speed \u25B6\u25B6",
+      netBannerTitle: "\u26A0 Network Anomaly",
+      netBannerDesc: "Network connection is unstable; please check access to media hosts",
+      splashTagline: "Media Ranking Stream",
+      splashInit: "Initializing \xB7\xB7\xB7",
+      checkUpdate: "Check Updates",
+      checkingUpdate: "Checking...",
+      upToDate: "Up to Date",
+      updateAvailableTitle: "Update Available",
+      updateAvailableMessage: "New version v{version} is available. Open the install link?",
+      updateCheckFailed: "Check Failed",
       daily: "Daily",
       weekly: "Weekly",
       monthly: "Monthly",
@@ -3234,6 +3421,23 @@
       cosplay: "Cosplay",
       talent: "Talent",
       random: "Random",
+      sortByDuration: "Duration",
+      recentlyAdded: "Recently Added",
+      dur0to5: "0-5 min",
+      dur5to15: "5-15 min",
+      dur15to30: "15-30 min",
+      dur30to60: "30m - 1h",
+      durOver60: "Over 1 hr",
+      amateur: "Amateur",
+      genitals: "Explicit",
+      archivesRank: "Archives",
+      popular: "Popular",
+      mostDownloaded: "Most Downloaded",
+      randomDiscovery: "Discover",
+      hiddenGems: "Hidden Gems",
+      risingHot: "Rising",
+      topLikes: "Top Rated",
+      earliestAdded: "Oldest Added",
       allHot: "All Popular",
       todayHot: "Today's Hot",
       weekHot: "Weekly Hot",
@@ -3296,6 +3500,37 @@
       actionBookmark: "L\u01B0u",
       actionProfile: "C\xE1 nh\xE2n",
       actionDownload: "T\u1EA3i xu\u1ED1ng",
+      confirmYes: "C\xF3",
+      confirmNo: "Kh\xF4ng",
+      markDownloadedTitle: "\u0110\xE1nh d\u1EA5u \u0111\xE3 t\u1EA3i",
+      markDownloadedMessage: "\u0110\xE3 sao ch\xE9p {count} li\xEAn k\u1EBFt video. \u0110\xE1nh d\u1EA5u c\xE1c video n\xE0y l\xE0 \u0111\xE3 t\u1EA3i?",
+      downloadedBadge: "\u2713 \u0110\xE3 t\u1EA3i",
+      batchActions: "Thao t\xE1c h\xE0ng lo\u1EA1t",
+      selectAll: "Ch\u1ECDn t\u1EA5t c\u1EA3",
+      cancel: "H\u1EE7y",
+      backPlaylist: "\u2190 Quay l\u1EA1i",
+      backToRankings: "\u2190 V\u1EC1 b\u1EA3ng x\u1EBFp h\u1EA1ng",
+      allSites: "T\u1EA5t c\u1EA3 trang",
+      sortRecentBookmark: "M\u1EDBi l\u01B0u",
+      sortOldestBookmark: "L\u01B0u c\u0169 nh\u1EA5t",
+      siteXiaoHuangNiao: "XiaoHuangNiao",
+      justNow: "V\u1EEBa xong",
+      noCommentsYet: "Ch\u01B0a c\xF3 b\xECnh lu\u1EADn n\xE0o",
+      commentLoadFailed: "T\u1EA3i b\xECnh lu\u1EADn th\u1EA5t b\u1EA1i",
+      commentPostFailed: "G\u1EEDi b\xECnh lu\u1EADn th\u1EA5t b\u1EA1i",
+      authorFallback: "T\xE1c gi\u1EA3",
+      loadingText: "\u0110ang t\u1EA3i...",
+      gestureFastForward: "2x Tua nhanh \u25B6\u25B6",
+      netBannerTitle: "\u26A0 L\u1ED7i \u0110\u01B0\u1EDDng Truy\u1EC1n",
+      netBannerDesc: "K\u1EBFt n\u1ED1i m\u1EA1ng kh\xF4ng \u1ED5n \u0111\u1ECBnh, vui l\xF2ng ki\u1EC3m tra quy\u1EC1n truy c\u1EADp",
+      splashTagline: "B\u1EA3ng X\u1EBFp H\u1EA1ng Video",
+      splashInit: "\u0110ang kh\u1EDFi t\u1EA1o \xB7\xB7\xB7",
+      checkUpdate: "Ki\u1EC3m tra c\u1EADp nh\u1EADt",
+      checkingUpdate: "\u0110ang ki\u1EC3m tra...",
+      upToDate: "\u0110\xE3 m\u1EDBi nh\u1EA5t",
+      updateAvailableTitle: "C\xF3 phi\xEAn b\u1EA3n m\u1EDBi",
+      updateAvailableMessage: "\u0110\xE3 c\xF3 phi\xEAn b\u1EA3n m\u1EDBi v{version}. M\u1EDF li\xEAn k\u1EBFt c\xE0i \u0111\u1EB7t?",
+      updateCheckFailed: "Ki\u1EC3m tra th\u1EA5t b\u1EA1i",
       daily: "24 Gi\u1EDD",
       weekly: "H\xE0ng Tu\u1EA7n",
       monthly: "H\xE0ng Th\xE1ng",
@@ -3318,6 +3553,23 @@
       cosplay: "Cosplay",
       talent: "N\u1ED5i Ti\u1EBFng",
       random: "Ng\u1EABu Nhi\xEAn",
+      sortByDuration: "Th\u1EDDi l\u01B0\u1EE3ng",
+      recentlyAdded: "M\u1EDBi th\xEAm",
+      dur0to5: "0-5 ph\xFAt",
+      dur5to15: "5-15 ph\xFAt",
+      dur15to30: "15-30 ph\xFAt",
+      dur30to60: "30p - 1 gi\u1EDD",
+      durOver60: "Tr\xEAn 1 gi\u1EDD",
+      amateur: "Nghi\u1EC7p d\u01B0",
+      genitals: "Nh\u1EA1y c\u1EA3m",
+      archivesRank: "L\u01B0u tr\u1EEF",
+      popular: "Ph\u1ED5 bi\u1EBFn",
+      mostDownloaded: "T\u1EA3i nhi\u1EC1u nh\u1EA5t",
+      randomDiscovery: "Kh\xE1m ph\xE1",
+      hiddenGems: "Video hay",
+      risingHot: "\u0110ang n\u1ED5i",
+      topLikes: "\u0110\xE1nh gi\xE1 cao",
+      earliestAdded: "Th\xEAm s\u1EDBm nh\u1EA5t",
       allHot: "T\u1EA5t C\u1EA3 N\u1ED5i B\u1EADt",
       todayHot: "N\u1ED5i B\u1EADt H\xF4m Nay",
       weekHot: "N\u1ED5i B\u1EADt Tu\u1EA7n N\xE0y",
@@ -3330,7 +3582,7 @@
       mediumDuration: "5-30 ph\xFAt",
       longDuration: "Tr\xEAn 30 ph\xFAt",
       allTags: "T\u1EA5t C\u1EA3 Th\u1EBB",
-      tagAnime: "Ho\u1EA1t Hinh",
+      tagAnime: "Ho\u1EA1t H\xECnh",
       tagJk: "N\u1EEF Sinh",
       tagBigBoobs: "Ng\u1EF1c Kh\u1EE7ng",
       tagLoli: "Loli",
@@ -3363,23 +3615,28 @@
     "1\u5E74": "yearly",
     "\u603B\u699C": "allTime",
     "\u6BBF\u5802": "allTime",
+    "\u6BBF\u5802\u699C": "allTime",
     "\u6700\u591A\u559C\u6B22": "mostLiked",
     "\u6700\u591A\u70B9\u8D5E": "mostLiked",
+    "\u6309\u70B9\u8D5E": "mostLiked",
     "\u6700\u591A\u64AD\u653E": "mostViews",
     "\u6781\u9AD8\u64AD\u653E": "mostViews",
     "\u7EFC\u5408\u6392\u884C": "mostViews",
+    "\u6309\u89C2\u770B\u6570": "mostViews",
     "\u6700\u65B0": "recent",
     "\u6700\u65B0\u53D1\u5E03": "recent",
     "\u6700\u65B0\u89C6\u9891": "recent",
     "3\u5929\u699C": "threeDays",
     "\u63A8\u8350": "recommended",
     "\u63A8\u8350\u6392\u884C": "recommended",
+    "\u304A\u3059\u3059\u3081": "recommended",
     "\u7CBE\u54C1": "best",
     "\u6392\u884C": "rank",
     "\u65B0\u54C1": "new",
     "\u5B9E\u65F6": "realtime",
     "\u5B9E\u65F6\u6392\u884C": "realtime",
     "\u8BDD\u9898": "trendingLabel",
+    "\u70ED\u95E8\u8D8B\u52BF": "trendingLabel",
     "\u5199\u771F": "gravure",
     "\u91CC\u7AD9": "underground",
     "\u81EA\u6211\u6EE1\u8DB3": "onanism",
@@ -3387,6 +3644,26 @@
     "\u89D2\u8272\u626E\u6F14": "cosplay",
     "\u660E\u661F": "talent",
     "\u968F\u673A": "random",
+    "\u6309\u65F6\u957F": "sortByDuration",
+    "\u6700\u8FD1\u6DFB\u52A0": "recentlyAdded",
+    "\u5168\u90E8": "all",
+    "0-5\u5206\u949F": "dur0to5",
+    "5-15\u5206\u949F": "dur5to15",
+    "15-30\u5206\u949F": "dur15to30",
+    "30\u5206\u949F-1\u5C0F\u65F6": "dur30to60",
+    "1\u5C0F\u65F6\u4EE5\u4E0A": "durOver60",
+    "\u7D20\u4EBA": "amateur",
+    "\u79C1\u5904": "genitals",
+    "\u8BDD\u9898\u6392\u884C": "archivesRank",
+    "\u4EBA\u6C17": "popular",
+    "\u4E0B\u8F7D\u6700\u591A": "mostDownloaded",
+    "\u968F\u673A\u53D1\u73B0": "randomDiscovery",
+    "\u5B9D\u85CF\u89C6\u9891": "hiddenGems",
+    "\u6025\u4E0A\u5347": "risingHot",
+    "\u9AD8\u8BC4\u4EF7": "topLikes",
+    "\u6700\u65E9\u6536\u5F55": "earliestAdded",
+    "\u6392\u884C\u8303\u56F4": "filter_range",
+    "\u6392\u5E8F": "filter_sort",
     "\u5168\u90E8\u70ED\u95E8": "allHot",
     "\u4ECA\u65E5\u70ED\u95E8": "todayHot",
     "\u672C\u5468\u70ED\u95E8": "weekHot",
@@ -3415,9 +3692,9 @@
       currentLang = saved;
       return;
     }
-    const navLangs = navigator.languages || [navigator.language];
+    const navLangs = typeof navigator !== "undefined" && (navigator.languages || (navigator.language ? [navigator.language] : [])) || [];
     for (const lang of navLangs) {
-      const clean = lang.toLowerCase();
+      const clean = String(lang).toLowerCase();
       if (clean.startsWith("zh-cn") || clean === "zh" || clean.startsWith("zh-sg")) {
         currentLang = "zh-CN";
         return;
@@ -3453,6 +3730,13 @@
   function t(key) {
     return TRANSLATIONS[currentLang][key] ?? TRANSLATIONS["en"][key] ?? key;
   }
+  function tFormat(key, params) {
+    let text = t(key);
+    for (const [paramKey, paramValue] of Object.entries(params)) {
+      text = text.replace(new RegExp(`\\{${paramKey}\\}`, "g"), String(paramValue));
+    }
+    return text;
+  }
   function tLabel(label) {
     const clean = label.trim();
     const key = LABEL_KEY_MAP[clean];
@@ -3460,6 +3744,53 @@
       return t(key);
     }
     return clean;
+  }
+  const escapeMap = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  };
+  function escapeHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (s) => escapeMap[s] || s);
+  }
+  function sanitizeHttpUrl(raw) {
+    const s = String(raw ?? "").trim();
+    if (!s) return "";
+    if (s.startsWith("/") && !s.startsWith("//")) return s;
+    try {
+      const u = new URL(s);
+      return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+    } catch {
+      return "";
+    }
+  }
+  function sanitizeCssUrl(raw) {
+    const safeUrl = sanitizeHttpUrl(raw);
+    if (!safeUrl) return "";
+    return safeUrl.replace(/["'\\()]/g, "\\$&");
+  }
+  function formatTime(seconds) {
+    if (!isFinite(seconds) || seconds < 0) return "0:00";
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function formatCount(num, lang = getLang()) {
+    const value = Number(num || 0);
+    if (!isFinite(value) || value < 0) return "0";
+    if (lang === "en" || lang === "vi") {
+      if (value >= 1e9) return (value / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+      if (value >= 1e6) return (value / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+      if (value >= 1e3) return (value / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+      return String(value);
+    }
+    const wanUnit = lang === "zh-TW" ? "\u842C" : lang === "ko" ? "\uB9CC" : "\u4E07";
+    const yiUnit = lang === "zh-TW" || lang === "ja" ? "\u5104" : lang === "ko" ? "\uC5B5" : "\u4EBF";
+    if (value >= 1e8) return (value / 1e8).toFixed(1).replace(/\.0$/, "") + yiUnit;
+    if (value >= 1e4) return (value / 1e4).toFixed(1).replace(/\.0$/, "") + wanUnit;
+    return String(value);
   }
   const DEFAULT_FILTER_GROUPS = [
     {
@@ -3542,7 +3873,7 @@
         { name: "Twiigle", url: "https://twiigle.com" },
         { name: "Monsnode", url: "https://monsnode.com" },
         { name: "TwiVideo", url: "https://twivideo.net" },
-        { name: "\u5C0F\u9EC4\u9E1F", url: "https://xiaohuangniao.me" },
+        { name: t("siteXiaoHuangNiao"), url: "https://xiaohuangniao.me" },
         { name: "TwiDouga", url: "https://www.twidouga.net" },
         { name: "JavTwi", url: "https://javtwi.com" },
         { name: "XHotVideo", url: "https://xhotvideo.com" },
@@ -3690,7 +4021,7 @@
                 <video class="tm-video" playsinline webkit-playsinline preload="metadata"></video>
                 <div class="tm-error-overlay hidden">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
-                    <span>\u89C6\u9891\u5DF2\u88AB\u4F5C\u8005\u6216 Twitter \u5220\u9664</span>
+                    <span>${escapeHtml(t("videoDeleted"))}</span>
                 </div>
             `;
         this.container.appendChild(node);
@@ -3699,6 +4030,12 @@
     }
     getNodes() {
       return this.nodes;
+    }
+    retranslateUI() {
+      this.nodes.forEach((node) => {
+        const span = node.querySelector(".tm-error-overlay span");
+        if (span) span.textContent = t("videoDeleted");
+      });
     }
     getNodeIndex(logicalIndex) {
       return (logicalIndex % 5 + 5) % 5;
@@ -4368,7 +4705,7 @@
       const commentCountTxt = this.host.uiLayer.querySelector("#tm-comment-count");
       if (!commentCountTxt) return;
       const count = (item == null ? void 0 : item.commentCount) || (item == null ? void 0 : item._count) && item._count.comments || (item == null ? void 0 : item.comments) || 0;
-      commentCountTxt.textContent = count > 0 ? formatCount(count) : "\u8BC4\u8BBA";
+      commentCountTxt.textContent = count > 0 ? formatCount(count) : t("commentsTitle");
     }
     retranslateUI() {
       const titleEl = this.host.uiLayer.querySelector("#tm-comment-title");
@@ -4385,7 +4722,7 @@
       try {
         const comments = await fetchComments(item.url_cd);
         if (!comments || comments.length === 0) {
-          this.listEl.innerHTML = '<div class="tm-comment-empty">\u6682\u65E0\u8BC4\u8BBA\uFF0C\u5FEB\u6765\u62A2\u6C99\u53D1\uFF01</div>';
+          this.listEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t("noCommentsYet"))}</div>`;
           return;
         }
         this.listEl.innerHTML = comments.map((c) => `
@@ -4395,7 +4732,7 @@
                 </div>
             `).join("");
       } catch {
-        this.listEl.innerHTML = '<div class="tm-comment-empty">\u52A0\u8F7D\u8BC4\u8BBA\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5</div>';
+        this.listEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t("commentLoadFailed"))}</div>`;
       }
     }
     async handleSubmit() {
@@ -4412,7 +4749,7 @@
         if (success) {
           this.inputEl.value = "";
           const newCommentHtml = `<div class="tm-comment-item tm-comment-item--new">
-                    <span class="tm-comment-time">\u521A\u521A</span>
+                    <span class="tm-comment-time">${escapeHtml(t("justNow"))}</span>
                     <div class="tm-comment-content">${escapeHtml(msg)}</div>
                 </div>`;
           const emptyState = this.listEl.querySelector(".tm-comment-empty");
@@ -4420,16 +4757,16 @@
           this.listEl.insertAdjacentHTML("afterbegin", newCommentHtml);
           const countEl = this.host.uiLayer.querySelector("#tm-comment-count");
           if (countEl) {
-            const countText = countEl.textContent === "\u8BC4\u8BBA" ? "0" : countEl.textContent;
+            const countText = countEl.textContent === t("commentsTitle") ? "0" : countEl.textContent;
             const count = (parseInt(countText || "0", 10) || 0) + 1;
             countEl.textContent = formatCount(count);
             item.commentCount = (item.commentCount || item._count && item._count.comments || item.comments || 0) + 1;
           }
         } else {
-          alert("\u53D1\u9001\u8BC4\u8BBA\u5931\u8D25");
+          alert(t("commentPostFailed"));
         }
       } catch (err) {
-        alert("\u53D1\u9001\u8BC4\u8BBA\u5931\u8D25: " + err);
+        alert(`${t("commentPostFailed")}: ${err}`);
       } finally {
         this.sendBtn.textContent = originalText;
         this.sendBtn.disabled = !this.inputEl.value.trim();
@@ -4454,6 +4791,37 @@
     const mountRoot = openDialog && openDialog.isConnected !== false ? openDialog : document.body || document.documentElement;
     mountRoot == null ? void 0 : mountRoot.appendChild(dialog);
     dialog.open(title, message, onConfirm, onCancel);
+  }
+  function openExternalTab(rawUrl) {
+    const safeUrl = sanitizeHttpUrl(rawUrl);
+    if (!safeUrl) return false;
+    if (typeof GM_openInTab === "function") {
+      try {
+        GM_openInTab(safeUrl, { active: true, insert: true });
+        return true;
+      } catch {
+      }
+    }
+    if (typeof window !== "undefined") {
+      const origOpen = window.__XFLOW_ORIG_OPEN__;
+      const opener = typeof origOpen === "function" ? origOpen : typeof window.open === "function" ? window.open.bind(window) : null;
+      if (typeof opener === "function") {
+        try {
+          const win = opener(safeUrl, "_blank", "noopener,noreferrer");
+          if (win) return true;
+        } catch {
+        }
+      }
+    }
+    if (typeof document !== "undefined" && typeof document.createElement === "function") {
+      const a = document.createElement("a");
+      a.href = safeUrl;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.click();
+      return true;
+    }
+    return false;
   }
   function isIOSWebKit() {
     if (typeof navigator === "undefined") return false;
@@ -4654,12 +5022,12 @@
                 <div class="tm-author-batch-row">
                     <label class="bookmark-chk-label">
                         <input type="checkbox" class="bookmark-chk-input" id="tm-author-batch-downloaded-chk" checked>
-                        ${escapeHtml(t("includeDownloaded"))}
+                        <span class="tm-author-include-label">${escapeHtml(t("includeDownloaded"))}</span>
                     </label>
                     <div class="tm-author-batch-actions">
-                        <button type="button" class="bookmark-copy-btn" id="tm-author-select-all-btn">\u5168\u9009</button>
+                        <button type="button" class="bookmark-copy-btn" id="tm-author-select-all-btn">${escapeHtml(t("selectAll"))}</button>
                         <button type="button" class="bookmark-copy-btn is-hidden" id="tm-author-batch-copy-btn">${escapeHtml(t("copyLinks"))}</button>
-                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="tm-author-cancel-select-btn">\u53D6\u6D88</button>
+                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="tm-author-cancel-select-btn">${escapeHtml(t("cancel"))}</button>
                     </div>
                 </div>
                 <div class="tm-author-videos-grid" id="tm-author-videos-grid"></div>
@@ -4667,7 +5035,7 @@
         `;
     }
     init() {
-      var _a;
+      var _a, _b;
       if (this.bound) return;
       this.bound = true;
       this.panel = this.host.uiLayer.querySelector("#tm-author-panel");
@@ -4678,6 +5046,13 @@
       });
       (_a = this.panel.querySelector("#tm-author-close")) == null ? void 0 : _a.addEventListener("click", () => {
         this.close();
+      });
+      (_b = this.panel.querySelector("#tm-author-external-link")) == null ? void 0 : _b.addEventListener("click", (e) => {
+        const link = e.currentTarget;
+        if (!link) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openExternalTab(link.href);
       });
       let startX = 0;
       let startY = 0;
@@ -4743,7 +5118,7 @@
         const videos = result && result.posts && result.posts.length > 0 ? result.posts : list.slice(0, 15);
         this.currentAuthorVideos = videos;
         if (videos.length === 0) {
-          gridEl.innerHTML = '<div class="tm-comment-empty">\u6682\u65E0\u76F8\u5173\u89C6\u9891</div>';
+          gridEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t("noRelatedVideos"))}</div>`;
           return;
         }
         this.renderAuthorGrid(gridEl, videos);
@@ -4760,6 +5135,12 @@
       if (externalLinkSpan) externalLinkSpan.textContent = t("viewOnTwitter");
       const copyBtn = this.host.uiLayer.querySelector("#tm-author-batch-copy-btn");
       if (copyBtn) copyBtn.textContent = t("copyLinks");
+      const selectBtn = this.host.uiLayer.querySelector("#tm-author-select-all-btn");
+      if (selectBtn) selectBtn.textContent = t("selectAll");
+      const cancelBtn = this.host.uiLayer.querySelector("#tm-author-cancel-select-btn");
+      if (cancelBtn) cancelBtn.textContent = t("cancel");
+      const includeLabel = this.host.uiLayer.querySelector(".tm-author-include-label");
+      if (includeLabel) includeLabel.textContent = t("includeDownloaded");
     }
     resetBatchControls() {
       const selectAllBtn = this.host.uiLayer.querySelector("#tm-author-select-all-btn");
@@ -4775,7 +5156,7 @@
       const downloadedSet = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []));
       const visibleVideos = includeDownloaded ? videos : videos.filter((v) => !downloadedSet.has(String(v.id)));
       if (visibleVideos.length === 0) {
-        gridEl.innerHTML = '<div class="tm-comment-empty">\u6682\u65E0\u76F8\u5173\u89C6\u9891</div>';
+        gridEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t("noRelatedVideos"))}</div>`;
         return;
       }
       gridEl.innerHTML = visibleVideos.map((video, idx) => {
@@ -4786,7 +5167,7 @@
                 <div class="tm-author-video-card" data-id="${escapeHtml(String(video.id ?? ""))}" data-index="${idx}">
                     <img src="${escapeHtml(safeThumb)}" alt="Thumbnail" loading="lazy" referrerpolicy="no-referrer" />
                     ${durationStr ? `<span class="duration">${escapeHtml(durationStr)}</span>` : ""}
-                    ${isDownloaded ? '<div class="tm-downloaded-badge">\u2713 \u5DF2\u4E0B\u8F7D</div>' : ""}
+                    ${isDownloaded ? `<div class="tm-downloaded-badge">${escapeHtml(t("downloadedBadge"))}</div>` : ""}
                 </div>
             `;
       }).join("");
@@ -4886,8 +5267,8 @@
             authorCopyBtn.classList.remove("is-copied");
           }, 1500);
           showConfirmModal(
-            "\u6807\u8BB0\u5DF2\u4E0B\u8F7D",
-            `\u5DF2\u590D\u5236 ${links.length} \u4E2A\u89C6\u9891\u94FE\u63A5\u3002\u662F\u5426\u5C06\u8FD9\u4E9B\u89C6\u9891\u6807\u8BB0\u4E3A\u5DF2\u4E0B\u8F7D\uFF1F`,
+            t("markDownloadedTitle"),
+            tFormat("markDownloadedMessage", { count: links.length }),
             () => {
               const downloaded = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []));
               copiedIds.forEach((id) => downloaded.add(id));
@@ -4897,7 +5278,7 @@
                 if (downloaded.has(id) && !card.querySelector(".tm-downloaded-badge")) {
                   const badge = document.createElement("div");
                   badge.className = "tm-downloaded-badge";
-                  badge.textContent = "\u2713 \u5DF2\u4E0B\u8F7D";
+                  badge.textContent = t("downloadedBadge");
                   card.appendChild(badge);
                 }
               });
@@ -5010,9 +5391,100 @@
       }
     }
   }
+  const AUDIBLE_LEASE_MS = 5 * 6e4;
+  const DEFAULT_LEASE = {
+    lastUnmutedTime: 0,
+    lastExplicitMuteTime: 0
+  };
+  function checkShouldDefaultMute(input) {
+    var _a, _b;
+    const now = input.now ?? Date.now();
+    const leaseDurationMs = input.leaseDurationMs ?? AUDIBLE_LEASE_MS;
+    const remoteUnmuted = Number(((_a = input.lease) == null ? void 0 : _a.lastUnmutedTime) || 0);
+    const remoteExplicitMute = Number(((_b = input.lease) == null ? void 0 : _b.lastExplicitMuteTime) || 0);
+    const localAudible = Number(input.localAudibleTime || 0);
+    const latestAudible = Math.max(remoteUnmuted, localAudible);
+    if (latestAudible <= 0) return true;
+    if (remoteExplicitMute > latestAudible) return true;
+    if (now - latestAudible > leaseDurationMs) return true;
+    return false;
+  }
+  class VolumeLeaseController {
+    constructor() {
+      this.localAudibleTime = 0;
+      this.listenersAttached = false;
+    }
+    readLease() {
+      const raw = loadGM(STORAGE_KEYS.VOLUME_LEASE, DEFAULT_LEASE);
+      return {
+        lastUnmutedTime: Number((raw == null ? void 0 : raw.lastUnmutedTime) || 0),
+        lastExplicitMuteTime: Number((raw == null ? void 0 : raw.lastExplicitMuteTime) || 0)
+      };
+    }
+    getLocalAudibleTime() {
+      return this.localAudibleTime;
+    }
+    recordAudible(now = Date.now()) {
+      const prev = this.readLease();
+      this.localAudibleTime = now;
+      const next = {
+        lastUnmutedTime: Math.max(prev.lastUnmutedTime, now),
+        lastExplicitMuteTime: prev.lastExplicitMuteTime
+      };
+      saveGM(STORAGE_KEYS.VOLUME_LEASE, next);
+      return next;
+    }
+    recordExplicitMute(now = Date.now()) {
+      const prev = this.readLease();
+      this.localAudibleTime = 0;
+      const next = {
+        lastUnmutedTime: prev.lastUnmutedTime,
+        lastExplicitMuteTime: Math.max(prev.lastExplicitMuteTime, now)
+      };
+      saveGM(STORAGE_KEYS.VOLUME_LEASE, next);
+      return next;
+    }
+    recordBackgroundLeave(isCurrentlyAudible, now = Date.now()) {
+      if (isCurrentlyAudible) {
+        this.recordAudible(now);
+      } else {
+        this.localAudibleTime = 0;
+      }
+    }
+    shouldDefaultMute(now = Date.now()) {
+      return checkShouldDefaultMute({
+        lease: this.readLease(),
+        localAudibleTime: this.localAudibleTime,
+        now
+      });
+    }
+    attachLifecycleListeners(hooks) {
+      if (this.listenersAttached) return;
+      this.listenersAttached = true;
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden") {
+            this.recordBackgroundLeave(hooks.isOpen() && hooks.isActivelyPlayingAudible());
+            return;
+          }
+          if (document.visibilityState === "visible") {
+            if (hooks.isOpen() && !hooks.isActivelyPlayingAudible() && this.shouldDefaultMute()) {
+              hooks.applyDefaultMute();
+            }
+          }
+        });
+      }
+      if (typeof window !== "undefined") {
+        window.addEventListener("pagehide", () => {
+          this.recordBackgroundLeave(hooks.isOpen() && hooks.isActivelyPlayingAudible());
+        });
+      }
+    }
+  }
   class TikTokMode {
     constructor(pool) {
       this.isOpen = false;
+      this.volumeLease = new VolumeLeaseController();
       this.currentIndex = 0;
       this.bookmarksList = [];
       this.preloadTimer = null;
@@ -5057,7 +5529,11 @@
         },
         onTogglePlay: () => this.togglePlayCurrent(),
         onUpdateSwipeTransform: (deltaY) => this.vl.updateTransforms(this.currentIndex, deltaY),
-        onSetSwipeTransition: (enable) => this.vl.setTransition(enable)
+        onSetSwipeTransition: (enable) => this.vl.setTransition(enable),
+        onAudioStateChange: (action) => {
+          if (action === "unmute") this.volumeLease.recordAudible();
+          else this.volumeLease.recordExplicitMute();
+        }
       });
       this.commentDrawer = new CommentDrawer({
         uiLayer: this.uiLayer,
@@ -5099,6 +5575,7 @@
       this.commentDrawer.init();
       this.authorPanel.init();
       this.bindActionButtons();
+      this.bindVolumeLease();
     }
     openModal(index, startTime) {
       this.ensureInDom();
@@ -5107,6 +5584,9 @@
       setTimeout(() => {
         if (this.isOpen) this.modal.classList.add("active");
       }, 20);
+      if (this.volumeLease.shouldDefaultMute()) {
+        this.controls.setMuted(true, false);
+      }
       this.currentIndex = index;
       this.pendingStartTime = startTime || 0;
       this.controls.resetProgress();
@@ -5151,35 +5631,33 @@
       if (!this.uiLayer) return;
       this.commentDrawer.retranslateUI();
       this.authorPanel.retranslateUI();
-      const setTxt = (sel, key) => {
+      this.vl.retranslateUI();
+      [
+        ["#tm-back-playlist-btn", "backPlaylist"],
+        ["#tm-speed-tip", "speedTip"],
+        ["#tm-bookmark-btn .txt", "actionBookmark"],
+        ["#tm-author-btn .txt", "actionProfile"],
+        ["#tm-download-btn .txt", "actionDownload"],
+        ["#tm-library-btn .txt", "myBookmarks"]
+      ].forEach(([sel, key]) => {
         const el = this.uiLayer.querySelector(sel);
         if (el) el.textContent = t(key);
-      };
-      setTxt("#tm-speed-tip", "speedTip");
-      setTxt("#tm-bookmark-btn .txt", "actionBookmark");
-      setTxt("#tm-author-btn .txt", "actionProfile");
-      setTxt("#tm-download-btn .txt", "actionDownload");
-      setTxt("#tm-library-btn .txt", "myBookmarks");
+      });
     }
     buildUiTemplate() {
       return `
             <div class="tm-topbar">
                 <div class="tm-pill" id="tm-count" aria-live="polite">1 / 1</div>
                 <div class="tm-top-actions">
-                    <button type="button" class="tm-btn tm-back-playlist-btn is-hidden" id="tm-back-playlist-btn" aria-label="Back to previous playlist" tabindex="0">\u2190 \u8FD4\u56DE</button>
+                    <button type="button" class="tm-btn tm-back-playlist-btn is-hidden" id="tm-back-playlist-btn" aria-label="Back to previous playlist" tabindex="0">${escapeHtml(t("backPlaylist"))}</button>
                     <button type="button" class="tm-btn tm-speed-btn" id="tm-speed-btn" aria-label="Playback speed" tabindex="0"><span id="tm-speed-label">1\xD7</span></button>
                     <button type="button" class="tm-btn is-hidden" id="tm-pip-btn" aria-label="Picture in picture" tabindex="0"><svg viewBox="0 0 24 24"><path d="M19 7h-8v6h8V7zm2-4H3c-1.1 0-2 .9-2 2v14c0 1.1.9 1.98 2 1.98h18c1.1 0 2-.88 2-1.98V5c0-1.1-.9-2-2-2zm0 16.01H3V4.99h18v14.02z"/></svg></button>
                     <button type="button" class="tm-btn" id="tm-close-btn" aria-label="Close" tabindex="0"><svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
                 </div>
             </div>
-            <div class="tm-speed-panel" id="tm-speed-panel">
-                <button type="button" class="tm-speed-option" data-rate="0.5">0.5\xD7</button>
-                <button type="button" class="tm-speed-option" data-rate="0.75">0.75\xD7</button>
-                <button type="button" class="tm-speed-option active" data-rate="1">1\xD7</button>
-                <button type="button" class="tm-speed-option" data-rate="1.25">1.25\xD7</button>
-                <button type="button" class="tm-speed-option" data-rate="1.5">1.5\xD7</button>
-                <button type="button" class="tm-speed-option" data-rate="2">2\xD7</button>
-            </div>
+            <div class="tm-speed-panel" id="tm-speed-panel">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(
+        (r) => `<button type="button" class="tm-speed-option${r === 1 ? " active" : ""}" data-rate="${r}">${r}\xD7</button>`
+      ).join("")}</div>
             <div class="tm-center-icon" id="tm-center-icon"><svg id="tm-center-svg" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
             <div class="tm-info"><div class="tm-author-name" id="tm-author-name"></div><h2 class="tm-title" id="tm-title"></h2></div>
             <div class="tm-volume-wrap" id="tm-volume-wrap">
@@ -5252,13 +5730,7 @@
         if (!list.length) return;
         const item = list[this.currentIndex];
         const safeUrl = sanitizeHttpUrl(item.url);
-        if (safeUrl) {
-          const a = document.createElement("a");
-          a.href = safeUrl;
-          a.download = item.title || "video.mp4";
-          a.target = "_blank";
-          a.rel = "noopener";
-          a.click();
+        if (safeUrl && openExternalTab(safeUrl)) {
           const id = String(item.id);
           const downloaded = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []));
           downloaded.add(id);
@@ -5368,12 +5840,10 @@
       const resolvedItem = await loadPromise;
       if (video.getAttribute("data-index") !== idxStr) return;
       const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
+      if (safeVideoUrl && video.src !== safeVideoUrl) video.src = safeVideoUrl;
       if (logicalIndex === this.currentIndex) {
-        if (safeVideoUrl && video.src !== safeVideoUrl) video.src = safeVideoUrl;
         this.playCurrent();
         this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
-      } else if (safeVideoUrl && video.src !== safeVideoUrl) {
-        video.src = safeVideoUrl;
       }
     }
     pauseAll() {
@@ -5420,7 +5890,7 @@
       const videoId = String(item.id);
       const cleanName = this.getCleanBloggerName(item.authorDisplayName || item.tweet_account || "");
       if (this.authorText) this.authorText.textContent = cleanName;
-      this.titleText.textContent = item.isDetailsLoaded ? item.title || "" : "Loading...";
+      this.titleText.textContent = item.isDetailsLoaded ? item.title || "" : t("loadingText");
       this.titleText.style.display = item.title ? "" : "none";
       this.updateCountUI();
       this.updateActionButtons();
@@ -5435,22 +5905,17 @@
       }
       if (startTime > 0 && item.url && video.src === sanitizeHttpUrl(item.url)) {
         this.pendingStartTime = 0;
-        if (video.readyState >= 1) {
+        if (video.readyState >= 1) video.currentTime = startTime;
+        else video.addEventListener("loadedmetadata", () => {
           video.currentTime = startTime;
-        } else {
-          const onMetadata = () => {
-            video.currentTime = startTime;
-            video.removeEventListener("loadedmetadata", onMetadata);
-          };
-          video.addEventListener("loadedmetadata", onMetadata);
-        }
+        }, { once: true });
       }
       video.play().catch((e) => console.log("Autoplay prevented", e));
       const authorBtn = this.uiLayer.querySelector("#tm-author-btn");
       if (authorBtn) {
         authorBtn.classList.remove("is-hidden");
         const btnText = authorBtn.querySelector(".txt");
-        if (btnText) btnText.textContent = cleanName || "\u535A\u4E3B";
+        if (btnText) btnText.textContent = cleanName || t("authorFallback");
         authorBtn.onclick = (e) => {
           e.stopPropagation();
           void this.authorPanel.open();
@@ -5501,10 +5966,8 @@
     async preloadNode(logicalIndex) {
       const list = this.pool.getDataPool();
       if (logicalIndex < 0 || logicalIndex >= list.length) return;
-      const item = list[logicalIndex];
-      const node = this.vl.getNode(logicalIndex);
-      const video = node.querySelector(".tm-video");
-      const resolvedItem = await this.pool.loadDetails(item);
+      const video = this.vl.getNode(logicalIndex).querySelector(".tm-video");
+      const resolvedItem = await this.pool.loadDetails(list[logicalIndex]);
       if (video.getAttribute("data-index") === logicalIndex.toString() && logicalIndex !== this.currentIndex) {
         video.preload = "auto";
         const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
@@ -5531,6 +5994,21 @@
     }
     getCleanBloggerName(name) {
       return name ? name.replace(/的视频(空间)?$/g, "").trim() : "";
+    }
+    bindVolumeLease() {
+      this.volumeLease.attachLifecycleListeners({
+        isOpen: () => this.isOpen,
+        isActivelyPlayingAudible: () => !this.controls.getIsMuted() && !this.getCurrentVideo().paused,
+        applyDefaultMute: () => this.controls.setMuted(true, false)
+      });
+      const syncAudible = () => {
+        if (this.isOpen && !this.controls.getIsMuted()) this.volumeLease.recordAudible();
+      };
+      this.vl.getNodes().forEach((n) => {
+        const v = n.querySelector(".tm-video");
+        v == null ? void 0 : v.addEventListener("play", syncAudible);
+        v == null ? void 0 : v.addEventListener("pause", syncAudible);
+      });
     }
   }
   class CardPreview {
@@ -5751,12 +6229,20 @@
       const sortBtn = document.getElementById("mobile-sort-btn");
       const sortDropdown = document.getElementById("sort-dropdown");
       document.querySelectorAll(".site-switch-wrap:not(.lang-switch-wrap)").forEach((wrap) => {
-        var _a2;
+        var _a2, _b;
         (_a2 = wrap.querySelector(".site-switch-btn")) == null ? void 0 : _a2.addEventListener("click", (e) => {
           e.stopPropagation();
           const isActive = wrap.classList.contains("active");
           this.closeAllDropdowns({ excludeRange: true });
           if (!isActive) wrap.classList.add("active");
+        });
+        (_b = wrap.querySelector(".site-switch-dropdown")) == null ? void 0 : _b.addEventListener("click", (e) => {
+          const anchor = e.target.closest("a.site-dd-item");
+          if (!anchor) return;
+          e.preventDefault();
+          e.stopPropagation();
+          openExternalTab(anchor.href);
+          this.closeAllDropdowns();
         });
       });
       document.querySelectorAll(".lang-switch-wrap").forEach((wrap) => {
@@ -5828,7 +6314,7 @@
           const group = filters.find((g) => g.id === groupId);
           const activeOpt = group == null ? void 0 : group.options.find((o) => o.id === activeValue);
           if (group && activeOpt) {
-            dropdownBtn.textContent = `${group.title}: ${activeOpt.label}`;
+            dropdownBtn.textContent = `${getGroupTitle(group)}: ${tLabel(activeOpt.label)}`;
           }
         }
       });
@@ -5984,8 +6470,8 @@
               copyBtn.classList.remove("is-copied");
             }, 1500);
             showConfirmModal(
-              "\u6807\u8BB0\u5DF2\u4E0B\u8F7D",
-              `\u5DF2\u590D\u5236 ${links.length} \u4E2A\u89C6\u9891\u94FE\u63A5\u3002\u662F\u5426\u5C06\u8FD9\u4E9B\u89C6\u9891\u6807\u8BB0\u4E3A\u5DF2\u4E0B\u8F7D\uFF1F`,
+              t("markDownloadedTitle"),
+              tFormat("markDownloadedMessage", { count: links.length }),
               () => {
                 const downloaded = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []));
                 copiedIds.forEach((id) => downloaded.add(id));
@@ -6002,7 +6488,7 @@
     renderFilterPanel(panel) {
       var _a;
       const sites = [
-        { id: "all", label: "\u5168\u90E8" },
+        { id: "all", label: t("all") },
         { id: "pektino", label: "Pektino" },
         { id: "twihub", label: "TwiHub" },
         { id: "twikeep", label: "TwiKeep" },
@@ -6019,10 +6505,10 @@
         return `<button type="button" class="filter-option-btn ${isActive ? "active" : ""}" data-bookmark-site="${escapeHtml(opt.id)}">${escapeHtml(opt.label)}</button>`;
       }).join("");
       const sorts = [
-        { id: "recent", label: "\u6700\u8FD1\u6536\u85CF" },
-        { id: "oldest", label: "\u6700\u65E9\u6536\u85CF" },
-        { id: "views", label: "\u64AD\u653E\u6700\u591A" },
-        { id: "duration", label: "\u65F6\u957F\u6700\u957F" }
+        { id: "recent", label: t("sortRecentBookmark") },
+        { id: "oldest", label: t("sortOldestBookmark") },
+        { id: "views", label: t("mostViews") },
+        { id: "duration", label: t("longest") }
       ];
       const sortsHtml = sorts.map((opt) => {
         const isActive = opt.id === this.sort;
@@ -6039,15 +6525,15 @@
                     <div class="filter-row-options">${sortsHtml}</div>
                 </div>
                 <div class="filter-row">
-                    <div class="filter-row-title">\u6279\u91CF\u64CD\u4F5C</div>
+                    <div class="filter-row-title">${escapeHtml(t("batchActions"))}</div>
                     <div class="filter-row-options filter-row-options--batch">
                         <label class="bookmark-chk-label">
                             <input type="checkbox" class="bookmark-chk-input" id="bookmark-include-downloaded-chk" ${this.includeDownloaded ? "checked" : ""}>
                             ${escapeHtml(t("includeDownloaded"))}
                         </label>
-                        <button type="button" class="bookmark-copy-btn" id="bookmark-select-all-btn">\u5168\u9009</button>
+                        <button type="button" class="bookmark-copy-btn" id="bookmark-select-all-btn">${escapeHtml(t("selectAll"))}</button>
                         <button type="button" class="bookmark-copy-btn is-hidden" id="bookmark-copy-links-btn">${escapeHtml(t("copyLinks"))}</button>
-                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="bookmark-cancel-select-btn">\u53D6\u6D88</button>
+                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="bookmark-cancel-select-btn">${escapeHtml(t("cancel"))}</button>
                     </div>
                 </div>
             </div>
@@ -6086,8 +6572,8 @@
         isDetailsLoaded: !!b.url,
         originalUrl: b.videoUrl
       }));
-      const siteLabel = this.filterSite === "all" ? "\u5168\u90E8\u7AD9\u70B9" : this.filterSite.toUpperCase();
-      const sortLabel = this.sort === "recent" ? "\u6700\u8FD1\u6536\u85CF" : this.sort === "oldest" ? "\u6700\u65E9\u6536\u85CF" : this.sort === "views" ? "\u64AD\u653E\u6700\u591A" : "\u65F6\u957F\u6700\u957F";
+      const siteLabel = this.filterSite === "all" ? t("allSites") : this.filterSite.toUpperCase();
+      const sortLabel = this.sort === "recent" ? t("sortRecentBookmark") : this.sort === "oldest" ? t("sortOldestBookmark") : this.sort === "views" ? t("mostViews") : t("longest");
       return { videos, siteLabel, sortLabel };
     }
   }
@@ -6382,7 +6868,7 @@
       this.pool.setCustomDataPool(videos);
       const el = document.getElementById("section-title");
       if (el) {
-        el.innerHTML = `${escapeHtml(t("myBookmarks"))} \xB7 ${escapeHtml(siteLabel)} \xB7 ${escapeHtml(sortLabel)} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">\u2190 \u8FD4\u56DE\u6392\u884C\u699C</button>`;
+        el.innerHTML = `${escapeHtml(t("myBookmarks"))} \xB7 ${escapeHtml(siteLabel)} \xB7 ${escapeHtml(sortLabel)} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">${escapeHtml(t("backToRankings"))}</button>`;
         (_a = document.getElementById("back-to-rankings-btn")) == null ? void 0 : _a.addEventListener("click", (ev) => {
           ev.stopPropagation();
           this.bookmarksView.isActive = false;
@@ -6502,7 +6988,7 @@
                 <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title || "Thumbnail")}" class="card-img" loading="lazy" referrerpolicy="no-referrer">
                 <div class="card-overlay"></div>
                 <div class="card-rank ${rankClass}">No.${rankNum}</div>
-                ${isDownloaded ? '<div class="card-downloaded-badge">\u2713 \u5DF2\u4E0B\u8F7D</div>' : ""}
+                ${isDownloaded ? `<div class="card-downloaded-badge">${escapeHtml(t("downloadedBadge"))}</div>` : ""}
                 <div class="card-info">
                     <div class="card-author">${escapeHtml(this.getCleanBloggerName(item.authorDisplayName || item.tweet_account || ""))}</div>
                     ${item.title ? `<div class="card-title">${escapeHtml(item.title)}</div>` : ""}
@@ -6700,9 +7186,9 @@
       banner.id = "xflow-net-banner";
       banner.innerHTML = [
         '<div class="xflow-net-banner-inner">',
-        '<span class="xflow-net-banner-title">\u26A0 \u7F51\u7EDC\u73AF\u5883\u5F02\u5E38</span>',
+        `<span class="xflow-net-banner-title">${escapeHtml(t("netBannerTitle"))}</span>`,
         "<br>",
-        '<span class="xflow-net-banner-desc">\u5F53\u524D\u7F51\u7EDC\u73AF\u5883\u4E0D\u7A33\u5B9A\uFF0C\u8BF7\u5408\u6CD5\u5408\u89C4\u8BBF\u95EE\u5883\u5916\u7F51\u7AD9</span>',
+        `<span class="xflow-net-banner-desc">${escapeHtml(t("netBannerDesc"))}</span>`,
         "</div>",
         '<button type="button" id="xflow-net-banner-close" class="xflow-net-banner-close">\u2715</button>'
       ].join("");
@@ -6803,6 +7289,7 @@
       };
     } catch (_) {
     }
+    window.__XFLOW_ORIG_OPEN__ = typeof window.open === "function" ? window.open.bind(window) : null;
     window.open = () => null;
     window.stop();
     const _noop = () => {
@@ -6818,6 +7305,7 @@
     window.__XFLOW_ORIGIN__ = window.location.origin;
     window.__XFLOW_IS_ANIME__ = window.location.hostname.includes("anime");
     const _isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 0;
+    initI18n();
     const _htmlContent = [
       "<head>",
       '<meta charset="utf-8">',
@@ -6849,8 +7337,8 @@
       '<path d="M12 2L2 22h20L12 2zm0 6l6 12H6l6-12z"/>',
       "</svg>",
       '<div class="xf-splash-brand">X-FLOW</div>',
-      '<div class="xf-splash-tagline">\u6781\u5883\u6D41\u5A92\u4F53\u6392\u884C\u699C</div>',
-      '<div id="xflow-splash-status">\u6B63\u5728\u521D\u59CB\u5316 \xB7\xB7\xB7</div>',
+      `<div class="xf-splash-tagline">${escapeHtml(t("splashTagline"))}</div>`,
+      `<div id="xflow-splash-status">${escapeHtml(t("splashInit"))}</div>`,
       '<div class="xf-splash-track">',
       '<div id="xflow-splash-bar"></div>',
       "</div>",

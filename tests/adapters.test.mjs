@@ -615,6 +615,7 @@ function createTestEnv(origin, handler) {
                         tweet_id: '2afd6fb0-0a53-4d29-b4a6-46c65bef9f70',
                         twitter_id: 'msr_466',
                         is_super_promoted: false,
+                        myfans_promote: true,
                         has_playable_video: true,
                         views: 1200,
                         favorite: 80,

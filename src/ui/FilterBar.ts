@@ -1,6 +1,7 @@
 import { FilterGroup, FilterOption } from '../api/adapters/SiteAdapter';
 import { getGroupTitle } from './Components';
 import { escapeHtml } from '../utils/Format';
+import { openExternalTab } from '../utils/Dom';
 import { t, tLabel, setLang, LangCode } from '../utils/i18n';
 
 export interface FilterBarHost {
@@ -80,6 +81,15 @@ export class FilterBar {
                 this.closeAllDropdowns({ excludeRange: true });
                 if (!isActive) wrap.classList.add('active');
             });
+
+            wrap.querySelector('.site-switch-dropdown')?.addEventListener('click', (e) => {
+                const anchor = (e.target as HTMLElement).closest('a.site-dd-item') as HTMLAnchorElement | null;
+                if (!anchor) return;
+                e.preventDefault();
+                e.stopPropagation();
+                openExternalTab(anchor.href);
+                this.closeAllDropdowns();
+            });
         });
 
         document.querySelectorAll('.lang-switch-wrap').forEach(wrap => {
@@ -158,7 +168,7 @@ export class FilterBar {
                 const group = filters.find(g => g.id === groupId);
                 const activeOpt = group?.options.find((o: FilterOption) => o.id === activeValue);
                 if (group && activeOpt) {
-                    dropdownBtn.textContent = `${group.title}: ${activeOpt.label}`;
+                    dropdownBtn.textContent = `${getGroupTitle(group)}: ${tLabel(activeOpt.label)}`;
                 }
             }
         });

@@ -1,4 +1,5 @@
 import { formatTime } from '../utils/Format';
+import { t } from '../utils/i18n';
 
 // ═══════════════════════════════════════════════════════════════
 //  手势状态枚举 — 有限状态机 (FSM) 的核心状态
@@ -120,7 +121,7 @@ export class GestureController {
         // 2x 倍速提示
         this.speedTip = document.createElement('div');
         this.speedTip.className = 'tm-gesture-speed-tip';
-        this.speedTip.textContent = '2x 快进中 ▶▶';
+        this.speedTip.textContent = t('gestureFastForward');
         this.overlayParent.appendChild(this.speedTip);
 
         // 精准拖拽进度浮层

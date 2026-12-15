@@ -117,7 +117,7 @@ export class CommentDrawer {
         const commentCountTxt = this.host.uiLayer.querySelector('#tm-comment-count');
         if (!commentCountTxt) return;
         const count = item?.commentCount || (item?._count && item._count.comments) || item?.comments || 0;
-        commentCountTxt.textContent = count > 0 ? formatCount(count) : '评论';
+        commentCountTxt.textContent = count > 0 ? formatCount(count) : t('commentsTitle');
     }
 
     public retranslateUI(): void {
@@ -138,7 +138,7 @@ export class CommentDrawer {
         try {
             const comments = await fetchComments(item.url_cd);
             if (!comments || comments.length === 0) {
-                this.listEl.innerHTML = '<div class="tm-comment-empty">暂无评论，快来抢沙发！</div>';
+                this.listEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t('noCommentsYet'))}</div>`;
                 return;
             }
 
@@ -149,7 +149,7 @@ export class CommentDrawer {
                 </div>
             `).join('');
         } catch {
-            this.listEl.innerHTML = '<div class="tm-comment-empty">加载评论失败，请重试</div>';
+            this.listEl.innerHTML = `<div class="tm-comment-empty">${escapeHtml(t('commentLoadFailed'))}</div>`;
         }
     }
 
@@ -170,7 +170,7 @@ export class CommentDrawer {
             if (success) {
                 this.inputEl.value = '';
                 const newCommentHtml = `<div class="tm-comment-item tm-comment-item--new">
-                    <span class="tm-comment-time">刚刚</span>
+                    <span class="tm-comment-time">${escapeHtml(t('justNow'))}</span>
                     <div class="tm-comment-content">${escapeHtml(msg)}</div>
                 </div>`;
                 const emptyState = this.listEl.querySelector('.tm-comment-empty');
@@ -179,16 +179,16 @@ export class CommentDrawer {
 
                 const countEl = this.host.uiLayer.querySelector('#tm-comment-count');
                 if (countEl) {
-                    const countText = countEl.textContent === '评论' ? '0' : countEl.textContent;
+                    const countText = countEl.textContent === t('commentsTitle') ? '0' : countEl.textContent;
                     const count = (parseInt(countText || '0', 10) || 0) + 1;
                     countEl.textContent = formatCount(count);
                     item.commentCount = (item.commentCount || (item._count && item._count.comments) || item.comments || 0) + 1;
                 }
             } else {
-                alert('发送评论失败');
+                alert(t('commentPostFailed'));
             }
         } catch (err) {
-            alert('发送评论失败: ' + err);
+            alert(`${t('commentPostFailed')}: ${err}`);
         } finally {
             this.sendBtn.textContent = originalText;
             this.sendBtn.disabled = !this.inputEl.value.trim();

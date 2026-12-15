@@ -1,5 +1,5 @@
 import { escapeHtml } from '../utils/Format';
-import { t } from '../utils/i18n';
+import { t, tFormat } from '../utils/i18n';
 import { loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
 import { showConfirmModal } from '../utils/Dom';
 import { copyToClipboard } from '../utils/Clipboard';
@@ -121,8 +121,8 @@ export class BookmarksView {
                     }, 1500);
 
                     showConfirmModal(
-                        '标记已下载',
-                        `已复制 ${links.length} 个视频链接。是否将这些视频标记为已下载？`,
+                        t('markDownloadedTitle'),
+                        tFormat('markDownloadedMessage', { count: links.length }),
                         () => {
                             const downloaded = new Set(loadGM(STORAGE_KEYS.DOWNLOADED, []) as string[]);
                             copiedIds.forEach(id => downloaded.add(id));
@@ -139,7 +139,7 @@ export class BookmarksView {
 
     public renderFilterPanel(panel: HTMLElement): void {
         const sites = [
-            { id: 'all', label: '全部' },
+            { id: 'all', label: t('all') },
             { id: 'pektino', label: 'Pektino' },
             { id: 'twihub', label: 'TwiHub' },
             { id: 'twikeep', label: 'TwiKeep' },
@@ -158,10 +158,10 @@ export class BookmarksView {
         }).join('');
 
         const sorts = [
-            { id: 'recent', label: '最近收藏' },
-            { id: 'oldest', label: '最早收藏' },
-            { id: 'views', label: '播放最多' },
-            { id: 'duration', label: '时长最长' },
+            { id: 'recent', label: t('sortRecentBookmark') },
+            { id: 'oldest', label: t('sortOldestBookmark') },
+            { id: 'views', label: t('mostViews') },
+            { id: 'duration', label: t('longest') },
         ];
 
         const sortsHtml = sorts.map(opt => {
@@ -180,15 +180,15 @@ export class BookmarksView {
                     <div class="filter-row-options">${sortsHtml}</div>
                 </div>
                 <div class="filter-row">
-                    <div class="filter-row-title">批量操作</div>
+                    <div class="filter-row-title">${escapeHtml(t('batchActions'))}</div>
                     <div class="filter-row-options filter-row-options--batch">
                         <label class="bookmark-chk-label">
                             <input type="checkbox" class="bookmark-chk-input" id="bookmark-include-downloaded-chk" ${this.includeDownloaded ? 'checked' : ''}>
                             ${escapeHtml(t('includeDownloaded'))}
                         </label>
-                        <button type="button" class="bookmark-copy-btn" id="bookmark-select-all-btn">全选</button>
+                        <button type="button" class="bookmark-copy-btn" id="bookmark-select-all-btn">${escapeHtml(t('selectAll'))}</button>
                         <button type="button" class="bookmark-copy-btn is-hidden" id="bookmark-copy-links-btn">${escapeHtml(t('copyLinks'))}</button>
-                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="bookmark-cancel-select-btn">取消</button>
+                        <button type="button" class="bookmark-copy-btn bookmark-copy-btn--secondary is-hidden" id="bookmark-cancel-select-btn">${escapeHtml(t('cancel'))}</button>
                     </div>
                 </div>
             </div>
@@ -234,10 +234,10 @@ export class BookmarksView {
             originalUrl: b.videoUrl,
         }));
 
-        const siteLabel = this.filterSite === 'all' ? '全部站点' : this.filterSite.toUpperCase();
+        const siteLabel = this.filterSite === 'all' ? t('allSites') : this.filterSite.toUpperCase();
         const sortLabel = this.sort === 'recent'
-            ? '最近收藏'
-            : (this.sort === 'oldest' ? '最早收藏' : (this.sort === 'views' ? '播放最多' : '时长最长'));
+            ? t('sortRecentBookmark')
+            : (this.sort === 'oldest' ? t('sortOldestBookmark') : (this.sort === 'views' ? t('mostViews') : t('longest')));
 
         return { videos, siteLabel, sortLabel };
     }

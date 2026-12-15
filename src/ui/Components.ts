@@ -91,7 +91,7 @@ export const Components = {
             { name: 'Twiigle', url: 'https://twiigle.com' },
             { name: 'Monsnode', url: 'https://monsnode.com' },
             { name: 'TwiVideo', url: 'https://twivideo.net' },
-            { name: '小黄鸟', url: 'https://xiaohuangniao.me' },
+            { name: t('siteXiaoHuangNiao'), url: 'https://xiaohuangniao.me' },
             { name: 'TwiDouga', url: 'https://www.twidouga.net' },
             { name: 'JavTwi', url: 'https://javtwi.com' },
             { name: 'XHotVideo', url: 'https://xhotvideo.com' },

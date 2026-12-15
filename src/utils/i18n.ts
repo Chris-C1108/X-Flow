@@ -32,7 +32,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         filter_duration: '时长',
         filter_tag: '标签',
         filter_category: '分类',
-        
+
         all: '全部',
         errorTitle: '网络链路中断',
         errorDesc: '跨越次元壁的过程遇到了一点干扰',
@@ -46,7 +46,39 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         actionBookmark: '收藏',
         actionProfile: '主页',
         actionDownload: '下载',
-        
+
+        confirmYes: '是',
+        confirmNo: '否',
+        markDownloadedTitle: '标记已下载',
+        markDownloadedMessage: '已复制 {count} 个视频链接。是否将这些视频标记为已下载？',
+        downloadedBadge: '✓ 已下载',
+        batchActions: '批量操作',
+        selectAll: '全选',
+        cancel: '取消',
+        backPlaylist: '← 返回',
+        backToRankings: '← 返回排行榜',
+        allSites: '全部站点',
+        sortRecentBookmark: '最近收藏',
+        sortOldestBookmark: '最早收藏',
+        siteXiaoHuangNiao: '小黄鸟',
+        justNow: '刚刚',
+        noCommentsYet: '暂无评论，快来抢沙发！',
+        commentLoadFailed: '加载评论失败，请重试',
+        commentPostFailed: '发送评论失败',
+        authorFallback: '博主',
+        loadingText: '加载中...',
+        gestureFastForward: '2x 快进中 ▶▶',
+        netBannerTitle: '⚠ 网络环境异常',
+        netBannerDesc: '当前网络环境不稳定，请合法合规访问境外网站',
+        splashTagline: '极境流媒体排行榜',
+        splashInit: '正在初始化 ···',
+        checkUpdate: '检查更新',
+        checkingUpdate: '检查中...',
+        upToDate: '已是最新',
+        updateAvailableTitle: '发现新版本',
+        updateAvailableMessage: '发现新版本 v{version}，是否前往安装更新？',
+        updateCheckFailed: '检查失败',
+
         daily: '日榜',
         weekly: '周榜',
         monthly: '月榜',
@@ -69,7 +101,24 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         cosplay: '角色扮演',
         talent: '明星',
         random: '随机',
-        
+        sortByDuration: '按时长',
+        recentlyAdded: '最近添加',
+        dur0to5: '0-5分钟',
+        dur5to15: '5-15分钟',
+        dur15to30: '15-30分钟',
+        dur30to60: '30分钟-1小时',
+        durOver60: '1小时以上',
+        amateur: '素人',
+        genitals: '私处',
+        archivesRank: '话题排行',
+        popular: '热门',
+        mostDownloaded: '下载最多',
+        randomDiscovery: '随机发现',
+        hiddenGems: '宝藏视频',
+        risingHot: '急上升',
+        topLikes: '高评价',
+        earliestAdded: '最早收录',
+
         allHot: '全部热门',
         todayHot: '今日热门',
         weekHot: '本周热门',
@@ -119,7 +168,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         filter_duration: '時長',
         filter_tag: '標籤',
         filter_category: '分類',
-        
+
         all: '全部',
         errorTitle: '網絡鏈路中斷',
         errorDesc: '跨越次元壁的過程遇到了一點干擾',
@@ -133,7 +182,39 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         actionBookmark: '收藏',
         actionProfile: '主頁',
         actionDownload: '下載',
-        
+
+        confirmYes: '是',
+        confirmNo: '否',
+        markDownloadedTitle: '標記已下載',
+        markDownloadedMessage: '已複製 {count} 個影片連結。是否將這些影片標記為已下載？',
+        downloadedBadge: '✓ 已下載',
+        batchActions: '批量操作',
+        selectAll: '全選',
+        cancel: '取消',
+        backPlaylist: '← 返回',
+        backToRankings: '← 返回排行榜',
+        allSites: '全部站點',
+        sortRecentBookmark: '最近收藏',
+        sortOldestBookmark: '最早收藏',
+        siteXiaoHuangNiao: '小黃鳥',
+        justNow: '剛剛',
+        noCommentsYet: '暫無評論，快來搶沙發！',
+        commentLoadFailed: '加載評論失敗，請重試',
+        commentPostFailed: '發送評論失敗',
+        authorFallback: '博主',
+        loadingText: '加載中...',
+        gestureFastForward: '2x 快進中 ▶▶',
+        netBannerTitle: '⚠ 網絡環境異常',
+        netBannerDesc: '當前網絡環境不穩定，請合法合規訪問境外網站',
+        splashTagline: '極境流媒體排行榜',
+        splashInit: '正在初始化 ···',
+        checkUpdate: '檢查更新',
+        checkingUpdate: '檢查中...',
+        upToDate: '已是最新',
+        updateAvailableTitle: '發現新版本',
+        updateAvailableMessage: '發現新版本 v{version}，是否前往安裝更新？',
+        updateCheckFailed: '檢查失敗',
+
         daily: '日榜',
         weekly: '周榜',
         monthly: '月榜',
@@ -156,7 +237,24 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         cosplay: '角色扮演',
         talent: '明星',
         random: '隨機',
-        
+        sortByDuration: '按時長',
+        recentlyAdded: '最近添加',
+        dur0to5: '0-5分鐘',
+        dur5to15: '5-15分鐘',
+        dur15to30: '15-30分鐘',
+        dur30to60: '30分鐘-1小時',
+        durOver60: '1小時以上',
+        amateur: '素人',
+        genitals: '私處',
+        archivesRank: '話題排行',
+        popular: '熱門',
+        mostDownloaded: '下載最多',
+        randomDiscovery: '隨機發現',
+        hiddenGems: '寶藏影片',
+        risingHot: '急上升',
+        topLikes: '高評價',
+        earliestAdded: '最早收錄',
+
         allHot: '全部熱門',
         todayHot: '今日熱門',
         weekHot: '本週熱門',
@@ -206,7 +304,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         filter_duration: '長さ',
         filter_tag: 'タグ',
         filter_category: 'カテゴリ',
-        
+
         all: 'すべて',
         errorTitle: 'ネットワークエラー',
         errorDesc: 'データの取得中にエラーが発生しました',
@@ -220,9 +318,41 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         actionBookmark: 'お気に入り',
         actionProfile: 'プロフィール',
         actionDownload: 'ダウンロード',
-        
+
+        confirmYes: 'はい',
+        confirmNo: 'いいえ',
+        markDownloadedTitle: 'ダウンロード済みにする',
+        markDownloadedMessage: '{count} 件の動画リンクをコピーしました。ダウンロード済みとしてマークしますか？',
+        downloadedBadge: '✓ ダウンロード済',
+        batchActions: '一括操作',
+        selectAll: 'すべて選択',
+        cancel: 'キャンセル',
+        backPlaylist: '← 戻る',
+        backToRankings: '← ランキングに戻る',
+        allSites: 'すべてのサイト',
+        sortRecentBookmark: '最近の保存',
+        sortOldestBookmark: '最古の保存',
+        siteXiaoHuangNiao: '小黄鳥',
+        justNow: 'たった今',
+        noCommentsYet: 'コメントはまだありません',
+        commentLoadFailed: 'コメントの読み込みに失敗しました',
+        commentPostFailed: 'コメントの送信に失敗しました',
+        authorFallback: '投稿者',
+        loadingText: '読み込み中...',
+        gestureFastForward: '2x 早送り中 ▶▶',
+        netBannerTitle: '⚠ ネットワーク異常',
+        netBannerDesc: '通信環境が不安定です。適切なネットワーク環境でアクセスしてください',
+        splashTagline: 'メディアランキング',
+        splashInit: '初期化中 ···',
+        checkUpdate: '更新を確認',
+        checkingUpdate: '確認中...',
+        upToDate: '最新です',
+        updateAvailableTitle: '新しいバージョン',
+        updateAvailableMessage: '新しいバージョン v{version} が利用可能です。更新ページを開きますか？',
+        updateCheckFailed: '確認失敗',
+
         daily: '日榜',
-        weekly: '週榜',
+        weekly: '週間',
         monthly: '月間',
         yearly: '年間',
         allTime: '殿堂',
@@ -243,7 +373,24 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         cosplay: 'コスプレ',
         talent: 'タレント',
         random: 'ランダム',
-        
+        sortByDuration: '長さ順',
+        recentlyAdded: '新着追加',
+        dur0to5: '0-5分',
+        dur5to15: '5-15分',
+        dur15to30: '15-30分',
+        dur30to60: '30分-1時間',
+        durOver60: '1時間以上',
+        amateur: '素人',
+        genitals: '局部',
+        archivesRank: 'アーカイブ',
+        popular: '人気',
+        mostDownloaded: 'ダウンロード順',
+        randomDiscovery: 'ランダム発見',
+        hiddenGems: '掘り出し物',
+        risingHot: '急上昇',
+        topLikes: '高評価',
+        earliestAdded: '最古追加',
+
         allHot: 'すべての人気',
         todayHot: '本日の人気',
         weekHot: '今週の人気',
@@ -293,7 +440,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         filter_duration: '재생 시간',
         filter_tag: '태그',
         filter_category: '카테고리',
-        
+
         all: '전체',
         errorTitle: '네트워크 오류',
         errorDesc: '데이터를 불러오는 중 오류가 발생했습니다',
@@ -307,7 +454,39 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         actionBookmark: '북마크',
         actionProfile: '프로필',
         actionDownload: '다운로드',
-        
+
+        confirmYes: '예',
+        confirmNo: '아니요',
+        markDownloadedTitle: '다운로드 완료 표시',
+        markDownloadedMessage: '{count}개의 동영상 링크를 복사했습니다. 다운로드 완료로 표시하시겠습니까?',
+        downloadedBadge: '✓ 다운로드됨',
+        batchActions: '일괄 작업',
+        selectAll: '전체 선택',
+        cancel: '취소',
+        backPlaylist: '← 뒤로',
+        backToRankings: '← 랭킹으로 돌아가기',
+        allSites: '전체 사이트',
+        sortRecentBookmark: '최근 북마크',
+        sortOldestBookmark: '오래된 북마크',
+        siteXiaoHuangNiao: '샤오황냐오',
+        justNow: '방금 전',
+        noCommentsYet: '아직 댓글이 없습니다',
+        commentLoadFailed: '댓글을 불러오지 못했습니다',
+        commentPostFailed: '댓글 전송 실패',
+        authorFallback: '작성자',
+        loadingText: '불러오는 중...',
+        gestureFastForward: '2x 빨리감기 ▶▶',
+        netBannerTitle: '⚠ 네트워크 연결 불안정',
+        netBannerDesc: '현재 네트워크 환경이 불안정합니다. 연결 상태를 확인해 주세요',
+        splashTagline: '미디어 랭킹 피드',
+        splashInit: '초기화 중 ···',
+        checkUpdate: '업데이트 확인',
+        checkingUpdate: '확인 중...',
+        upToDate: '최신 버전',
+        updateAvailableTitle: '새 버전 발견',
+        updateAvailableMessage: '새 버전 v{version}이 있습니다. 업데이트 페이지로 이동할까요?',
+        updateCheckFailed: '확인 실패',
+
         daily: '일간',
         weekly: '주간',
         monthly: '월간',
@@ -330,7 +509,24 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         cosplay: '코스프레',
         talent: '연예인',
         random: '랜덤',
-        
+        sortByDuration: '길이 순',
+        recentlyAdded: '최근 추가',
+        dur0to5: '0-5분',
+        dur5to15: '5-15분',
+        dur15to30: '15-30분',
+        dur30to60: '30분-1시간',
+        durOver60: '1시간 이상',
+        amateur: '일반인',
+        genitals: '신체',
+        archivesRank: '아카이브',
+        popular: '인기',
+        mostDownloaded: '다운로드 순',
+        randomDiscovery: '랜덤 탐색',
+        hiddenGems: '숨은 명작',
+        risingHot: '급상승',
+        topLikes: '높은 평가',
+        earliestAdded: '최초 등록',
+
         allHot: '전체 인기',
         todayHot: '오늘 인기',
         weekHot: '이번 주 인기',
@@ -380,7 +576,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         filter_duration: 'Duration',
         filter_tag: 'Tags',
         filter_category: 'Category',
-        
+
         all: 'All',
         errorTitle: 'Network Error',
         errorDesc: 'Something went wrong while retrieving content.',
@@ -394,7 +590,39 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         actionBookmark: 'Bookmark',
         actionProfile: 'Profile',
         actionDownload: 'Download',
-        
+
+        confirmYes: 'Yes',
+        confirmNo: 'No',
+        markDownloadedTitle: 'Mark as Downloaded',
+        markDownloadedMessage: 'Copied {count} video links. Mark these videos as downloaded?',
+        downloadedBadge: '✓ Downloaded',
+        batchActions: 'Batch Actions',
+        selectAll: 'Select All',
+        cancel: 'Cancel',
+        backPlaylist: '← Back',
+        backToRankings: '← Back to Rankings',
+        allSites: 'All Sites',
+        sortRecentBookmark: 'Recently Saved',
+        sortOldestBookmark: 'Oldest Saved',
+        siteXiaoHuangNiao: 'XiaoHuangNiao',
+        justNow: 'Just now',
+        noCommentsYet: 'No comments yet. Be the first!',
+        commentLoadFailed: 'Failed to load comments',
+        commentPostFailed: 'Failed to post comment',
+        authorFallback: 'Author',
+        loadingText: 'Loading...',
+        gestureFastForward: '2x Speed ▶▶',
+        netBannerTitle: '⚠ Network Anomaly',
+        netBannerDesc: 'Network connection is unstable; please check access to media hosts',
+        splashTagline: 'Media Ranking Stream',
+        splashInit: 'Initializing ···',
+        checkUpdate: 'Check Updates',
+        checkingUpdate: 'Checking...',
+        upToDate: 'Up to Date',
+        updateAvailableTitle: 'Update Available',
+        updateAvailableMessage: 'New version v{version} is available. Open the install link?',
+        updateCheckFailed: 'Check Failed',
+
         daily: 'Daily',
         weekly: 'Weekly',
         monthly: 'Monthly',
@@ -417,7 +645,24 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         cosplay: 'Cosplay',
         talent: 'Talent',
         random: 'Random',
-        
+        sortByDuration: 'Duration',
+        recentlyAdded: 'Recently Added',
+        dur0to5: '0-5 min',
+        dur5to15: '5-15 min',
+        dur15to30: '15-30 min',
+        dur30to60: '30m - 1h',
+        durOver60: 'Over 1 hr',
+        amateur: 'Amateur',
+        genitals: 'Explicit',
+        archivesRank: 'Archives',
+        popular: 'Popular',
+        mostDownloaded: 'Most Downloaded',
+        randomDiscovery: 'Discover',
+        hiddenGems: 'Hidden Gems',
+        risingHot: 'Rising',
+        topLikes: 'Top Rated',
+        earliestAdded: 'Oldest Added',
+
         allHot: 'All Popular',
         todayHot: 'Today\'s Hot',
         weekHot: 'Weekly Hot',
@@ -467,7 +712,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         filter_duration: 'Thời lượng',
         filter_tag: 'Thẻ',
         filter_category: 'Danh mục',
-        
+
         all: 'Tất cả',
         errorTitle: 'Lỗi Kết Nối',
         errorDesc: 'Đã xảy ra lỗi trong quá trình tải dữ liệu.',
@@ -481,7 +726,39 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         actionBookmark: 'Lưu',
         actionProfile: 'Cá nhân',
         actionDownload: 'Tải xuống',
-        
+
+        confirmYes: 'Có',
+        confirmNo: 'Không',
+        markDownloadedTitle: 'Đánh dấu đã tải',
+        markDownloadedMessage: 'Đã sao chép {count} liên kết video. Đánh dấu các video này là đã tải?',
+        downloadedBadge: '✓ Đã tải',
+        batchActions: 'Thao tác hàng loạt',
+        selectAll: 'Chọn tất cả',
+        cancel: 'Hủy',
+        backPlaylist: '← Quay lại',
+        backToRankings: '← Về bảng xếp hạng',
+        allSites: 'Tất cả trang',
+        sortRecentBookmark: 'Mới lưu',
+        sortOldestBookmark: 'Lưu cũ nhất',
+        siteXiaoHuangNiao: 'XiaoHuangNiao',
+        justNow: 'Vừa xong',
+        noCommentsYet: 'Chưa có bình luận nào',
+        commentLoadFailed: 'Tải bình luận thất bại',
+        commentPostFailed: 'Gửi bình luận thất bại',
+        authorFallback: 'Tác giả',
+        loadingText: 'Đang tải...',
+        gestureFastForward: '2x Tua nhanh ▶▶',
+        netBannerTitle: '⚠ Lỗi Đường Truyền',
+        netBannerDesc: 'Kết nối mạng không ổn định, vui lòng kiểm tra quyền truy cập',
+        splashTagline: 'Bảng Xếp Hạng Video',
+        splashInit: 'Đang khởi tạo ···',
+        checkUpdate: 'Kiểm tra cập nhật',
+        checkingUpdate: 'Đang kiểm tra...',
+        upToDate: 'Đã mới nhất',
+        updateAvailableTitle: 'Có phiên bản mới',
+        updateAvailableMessage: 'Đã có phiên bản mới v{version}. Mở liên kết cài đặt?',
+        updateCheckFailed: 'Kiểm tra thất bại',
+
         daily: '24 Giờ',
         weekly: 'Hàng Tuần',
         monthly: 'Hàng Tháng',
@@ -504,7 +781,24 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         cosplay: 'Cosplay',
         talent: 'Nổi Tiếng',
         random: 'Ngẫu Nhiên',
-        
+        sortByDuration: 'Thời lượng',
+        recentlyAdded: 'Mới thêm',
+        dur0to5: '0-5 phút',
+        dur5to15: '5-15 phút',
+        dur15to30: '15-30 phút',
+        dur30to60: '30p - 1 giờ',
+        durOver60: 'Trên 1 giờ',
+        amateur: 'Nghiệp dư',
+        genitals: 'Nhạy cảm',
+        archivesRank: 'Lưu trữ',
+        popular: 'Phổ biến',
+        mostDownloaded: 'Tải nhiều nhất',
+        randomDiscovery: 'Khám phá',
+        hiddenGems: 'Video hay',
+        risingHot: 'Đang nổi',
+        topLikes: 'Đánh giá cao',
+        earliestAdded: 'Thêm sớm nhất',
+
         allHot: 'Tất Cả Nổi Bật',
         todayHot: 'Nổi Bật Hôm Nay',
         weekHot: 'Nổi Bật Tuần Này',
@@ -517,7 +811,7 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         mediumDuration: '5-30 phút',
         longDuration: 'Trên 30 phút',
         allTags: 'Tất Cả Thẻ',
-        tagAnime: 'Hoạt Hinh',
+        tagAnime: 'Hoạt Hình',
         tagJk: 'Nữ Sinh',
         tagBigBoobs: 'Ngực Khủng',
         tagLoli: 'Loli',
@@ -536,7 +830,7 @@ export const LANG_NAMES: Record<LangCode, string> = {
     'vi': 'Tiếng Việt'
 };
 
-const LABEL_KEY_MAP: Record<string, string> = {
+export const LABEL_KEY_MAP: Record<string, string> = {
     '日榜': 'daily',
     '24小时': 'daily',
     '24小时榜': 'daily',
@@ -552,23 +846,28 @@ const LABEL_KEY_MAP: Record<string, string> = {
     '1年': 'yearly',
     '总榜': 'allTime',
     '殿堂': 'allTime',
+    '殿堂榜': 'allTime',
     '最多喜欢': 'mostLiked',
     '最多点赞': 'mostLiked',
+    '按点赞': 'mostLiked',
     '最多播放': 'mostViews',
     '极高播放': 'mostViews',
     '综合排行': 'mostViews',
+    '按观看数': 'mostViews',
     '最新': 'recent',
     '最新发布': 'recent',
     '最新视频': 'recent',
     '3天榜': 'threeDays',
     '推荐': 'recommended',
     '推荐排行': 'recommended',
+    'おすすめ': 'recommended',
     '精品': 'best',
     '排行': 'rank',
     '新品': 'new',
     '实时': 'realtime',
     '实时排行': 'realtime',
     '话题': 'trendingLabel',
+    '热门趋势': 'trendingLabel',
     '写真': 'gravure',
     '里站': 'underground',
     '自我满足': 'onanism',
@@ -576,6 +875,26 @@ const LABEL_KEY_MAP: Record<string, string> = {
     '角色扮演': 'cosplay',
     '明星': 'talent',
     '随机': 'random',
+    '按时长': 'sortByDuration',
+    '最近添加': 'recentlyAdded',
+    '全部': 'all',
+    '0-5分钟': 'dur0to5',
+    '5-15分钟': 'dur5to15',
+    '15-30分钟': 'dur15to30',
+    '30分钟-1小时': 'dur30to60',
+    '1小时以上': 'durOver60',
+    '素人': 'amateur',
+    '私处': 'genitals',
+    '话题排行': 'archivesRank',
+    '人気': 'popular',
+    '下载最多': 'mostDownloaded',
+    '随机发现': 'randomDiscovery',
+    '宝藏视频': 'hiddenGems',
+    '急上升': 'risingHot',
+    '高评价': 'topLikes',
+    '最早收录': 'earliestAdded',
+    '排行范围': 'filter_range',
+    '排序': 'filter_sort',
     '全部热门': 'allHot',
     '今日热门': 'todayHot',
     '本周热门': 'weekHot',
@@ -600,16 +919,16 @@ const LABEL_KEY_MAP: Record<string, string> = {
 
 let currentLang: LangCode = 'en';
 
-export function initI18n() {
+export function initI18n(): void {
     const saved = loadGM('xflow_language', '') as string;
     if (saved && TRANSLATIONS[saved as LangCode]) {
         currentLang = saved as LangCode;
         return;
     }
 
-    const navLangs = navigator.languages || [navigator.language];
+    const navLangs = (typeof navigator !== 'undefined' && (navigator.languages || (navigator.language ? [navigator.language] : []))) || [];
     for (const lang of navLangs) {
-        const clean = lang.toLowerCase();
+        const clean = String(lang).toLowerCase();
         if (clean.startsWith('zh-cn') || clean === 'zh' || clean.startsWith('zh-sg')) {
             currentLang = 'zh-CN';
             return;
@@ -631,7 +950,7 @@ export function initI18n() {
             return;
         }
     }
-    
+
     currentLang = 'en';
 }
 
@@ -639,7 +958,7 @@ export function getLang(): LangCode {
     return currentLang;
 }
 
-export function setLang(lang: LangCode) {
+export function setLang(lang: LangCode): void {
     if (TRANSLATIONS[lang]) {
         currentLang = lang;
         saveGM('xflow_language', lang);
@@ -648,6 +967,14 @@ export function setLang(lang: LangCode) {
 
 export function t(key: string): string {
     return TRANSLATIONS[currentLang][key] ?? TRANSLATIONS['en'][key] ?? key;
+}
+
+export function tFormat(key: string, params: Record<string, string | number>): string {
+    let text = t(key);
+    for (const [paramKey, paramValue] of Object.entries(params)) {
+        text = text.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), String(paramValue));
+    }
+    return text;
 }
 
 export function tLabel(label: string): string {

@@ -8,6 +8,9 @@
  * 4. 支持 prefers-reduced-motion 无障碍减弱动效
  */
 
+import { escapeHtml } from '../../utils/Format';
+import { t } from '../../utils/i18n';
+
 const confirmDialogCss = `
 :host {
     position: fixed;
@@ -164,8 +167,8 @@ export class ConfirmModalElement extends HTMLElement {
                 <h3></h3>
                 <p></p>
                 <div class="xflow-confirm-actions">
-                    <button type="button" class="xflow-confirm-btn cancel-btn" id="confirm-cancel">否</button>
-                    <button type="button" class="xflow-confirm-btn confirm-btn" id="confirm-ok">是</button>
+                    <button type="button" class="xflow-confirm-btn cancel-btn" id="confirm-cancel">${escapeHtml(t('confirmNo'))}</button>
+                    <button type="button" class="xflow-confirm-btn confirm-btn" id="confirm-ok">${escapeHtml(t('confirmYes'))}</button>
                 </div>
             </div>
         `;

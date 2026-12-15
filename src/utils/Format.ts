@@ -1,3 +1,5 @@
+import { getLang, LangCode } from './i18n';
+
 /**
  * 时间、数字格式化与安全转义
  */
@@ -44,8 +46,18 @@ export function formatTime(seconds: number): string {
     return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function formatCount(num: number): string {
-    if (num >= 100000000) return (num / 100000000).toFixed(1).replace(/\.0$/, '') + '亿';
-    if (num >= 10000) return (num / 10000).toFixed(1).replace(/\.0$/, '') + '万';
-    return String(num || 0);
+export function formatCount(num: number, lang: LangCode = getLang()): string {
+    const value = Number(num || 0);
+    if (!isFinite(value) || value < 0) return '0';
+    if (lang === 'en' || lang === 'vi') {
+        if (value >= 1_000_000_000) return (value / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';
+        if (value >= 1_000_000) return (value / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+        if (value >= 1_000) return (value / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+        return String(value);
+    }
+    const wanUnit = lang === 'zh-TW' ? '萬' : (lang === 'ko' ? '만' : '万');
+    const yiUnit = (lang === 'zh-TW' || lang === 'ja') ? '億' : (lang === 'ko' ? '억' : '亿');
+    if (value >= 100_000_000) return (value / 100_000_000).toFixed(1).replace(/\.0$/, '') + yiUnit;
+    if (value >= 10_000) return (value / 10_000).toFixed(1).replace(/\.0$/, '') + wanUnit;
+    return String(value);
 }

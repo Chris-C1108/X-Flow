@@ -1,3 +1,6 @@
+import { escapeHtml } from '../utils/Format';
+import { t } from '../utils/i18n';
+
 /**
  * 职责：
  * 1. 只创建 3 个视频容器节点 (Prev, Current, Next)
@@ -22,7 +25,7 @@ export class VirtualList {
                 <video class="tm-video" playsinline webkit-playsinline preload="metadata"></video>
                 <div class="tm-error-overlay hidden">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
-                    <span>视频已被作者或 Twitter 删除</span>
+                    <span>${escapeHtml(t('videoDeleted'))}</span>
                 </div>
             `;
             this.container.appendChild(node);
@@ -32,6 +35,13 @@ export class VirtualList {
 
     public getNodes() {
         return this.nodes;
+    }
+
+    public retranslateUI(): void {
+        this.nodes.forEach(node => {
+            const span = node.querySelector('.tm-error-overlay span');
+            if (span) span.textContent = t('videoDeleted');
+        });
     }
 
     public getNodeIndex(logicalIndex: number) {

@@ -344,7 +344,7 @@ export class Layout {
 
         const el = document.getElementById('section-title');
         if (el) {
-            el.innerHTML = `${escapeHtml(t('myBookmarks'))} · ${escapeHtml(siteLabel)} · ${escapeHtml(sortLabel)} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">← 返回排行榜</button>`;
+            el.innerHTML = `${escapeHtml(t('myBookmarks'))} · ${escapeHtml(siteLabel)} · ${escapeHtml(sortLabel)} <button type="button" class="back-to-rankings-btn" id="back-to-rankings-btn">${escapeHtml(t('backToRankings'))}</button>`;
             document.getElementById('back-to-rankings-btn')?.addEventListener('click', (ev) => {
                 ev.stopPropagation();
                 this.bookmarksView.isActive = false;
@@ -481,7 +481,7 @@ export class Layout {
                 <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(item.title || 'Thumbnail')}" class="card-img" loading="lazy" referrerpolicy="no-referrer">
                 <div class="card-overlay"></div>
                 <div class="card-rank ${rankClass}">No.${rankNum}</div>
-                ${isDownloaded ? '<div class="card-downloaded-badge">✓ 已下载</div>' : ''}
+                ${isDownloaded ? `<div class="card-downloaded-badge">${escapeHtml(t('downloadedBadge'))}</div>` : ''}
                 <div class="card-info">
                     <div class="card-author">${escapeHtml(this.getCleanBloggerName(item.authorDisplayName || item.tweet_account || ''))}</div>
                     ${item.title ? `<div class="card-title">${escapeHtml(item.title)}</div>` : ''}
