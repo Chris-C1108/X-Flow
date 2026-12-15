@@ -1,4 +1,4 @@
-import { ConfirmModalElement } from '../ui/components/ConfirmModalElement';
+import { ensureConfirmModalElement, type ConfirmModalElement } from '../ui/components/ConfirmModalElement';
 import { sanitizeHttpUrl } from './Format';
 
 /**
@@ -14,6 +14,7 @@ export function showConfirmModal(
     onConfirm: () => void,
     onCancel?: () => void
 ) {
+    ensureConfirmModalElement();
     const dialog = document.createElement('xflow-confirm-dialog') as ConfirmModalElement;
     const openDialog = typeof document.querySelector === 'function'
         ? document.querySelector('dialog[open]')

@@ -240,6 +240,10 @@ export class ConfirmModalElement extends HTMLElement {
     }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get('xflow-confirm-dialog')) {
-    customElements.define('xflow-confirm-dialog', ConfirmModalElement);
+export function ensureConfirmModalElement(): void {
+    if (typeof customElements !== 'undefined' && !customElements.get('xflow-confirm-dialog')) {
+        customElements.define('xflow-confirm-dialog', ConfirmModalElement);
+    }
 }
+
+ensureConfirmModalElement();

@@ -20,9 +20,9 @@
   **Layer 1 — Pre-emptive（在 document.open() 之前）:**
   - `window.onerror = () => true` + `unhandledrejection` handler — 全局错误抑制
   - 覆写 `location.replace/assign/reload` + `history.pushState/replaceState` 为 noop — 冻结导航
-  - `window.stop()` — 取消所有挂起的网络请求（React chunk 加载）
   - 清除所有定时器（循环 clearTimeout/clearInterval 到 sentinel ID）
   - `requestAnimationFrame = () => 0` — 冻结 React 渲染循环
+  - ⚠️ **桌面端不可在 `document.open()` 前调用 `window.stop()`**：按 HTML Standard §8.4.3，`loading` 阶段调用 `window.stop()` 会将当前文档解析器标记为 `active parser was aborted`，导致后续 `document.open()` / `document.write()` / `document.close()` 全部静默失效（宿主 `<head>` 样式、脚本与原貌 DOM 被完整保留，CSP `<meta>` 也写入失败）；移动端因绕过 `document.open()` 防 `about:blank` 重置，才在 Layer 2 替换 `innerHTML` 前调用 `window.stop()`。
 
   **Layer 2 — Nuclear（document.open() + CSP，不变）:**
   - `document.open()` 中止解析器 + `document.write()` 写入干净文档 + CSP meta
@@ -58,15 +58,18 @@
   try { window.history.replaceState = (() => {}) as any; } catch (_) {}
   window.open = () => null;
 
-  // 1c. 停止网络请求 + 清除定时器 + 冻结 rAF
-  window.stop();
+  // 1c. 清除定时器 + 冻结 rAF（⚠️ 桌面端严禁在此提前调用 window.stop()，否则后续 document.open() 会静默失效）
   const sentinel = window.setTimeout(() => {}, 0);
   for (let i = 1; i < sentinel; i++) { clearTimeout(i); clearInterval(i); }
   clearTimeout(sentinel);
   const origRAF = window.requestAnimationFrame;
   window.requestAnimationFrame = () => 0;
 
-  // 2. Nuclear: document.open() + CSP（不变）
+  // ❌ BAD — loading 阶段先 window.stop() 再 document.open()，Chrome 下 active parser aborted 导致 write 静默失效
+  // window.stop();
+  // document.open();
+
+  // 2. Nuclear: document.open() + CSP（桌面端直接由 document.open() 中止并重写解析器）
   document.open();
   document.write('...');
   document.close();
@@ -87,4 +90,5 @@
   - **ALWAYS:** 10 秒后移除全局错误抑制——避免永久吞掉 X-Flow 自身的 bug。
   - **NEVER:** 假设 `location.href` 可以被 JS 覆写——它不可以，但 `location.replace` 可以。
   - **NEVER:** 删除 Layer 1 防御——即使 "好像不需要"，在边缘 timing 场景下它是救命的。
+  - **NEVER:** 在桌面端 `document.open()` 之前调用 `window.stop()`——在 `readyState === 'loading'` 阶段调用 `window.stop()` 会按 HTML Standard §8.4.3 置位 `active parser was aborted`，让 `document.open()` / `document.write()` 沦为无声 no-op。
   - **NEVER:** 将此文件作为放弃 CSP 的理由——CSP（Layer 2）仍然是核心，Layer 1 只是补充。

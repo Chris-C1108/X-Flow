@@ -33,23 +33,26 @@ export class Sandbox {
         return Sandbox._instance;
     }
 
+    private async unregisterHostServiceWorkers(): Promise<void> {
+        if (typeof navigator === 'undefined' || !navigator.serviceWorker) return;
+        try {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            for (const reg of registrations) {
+                const success = await reg.unregister();
+                if (success) {
+                    log('Sandbox: Unregistered host Service Worker successfully');
+                }
+            }
+        } catch (err) {
+            console.warn('X-Flow: Failed to clean host Service Workers', err);
+        }
+    }
+
     public async initialize() {
         if (this.appRoot) return;
 
-        // ── 注销 host Service Worker，阻止其对 twimg 视频流请求的限速和拦截 ──
-        if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
-            try {
-                const registrations = await navigator.serviceWorker.getRegistrations();
-                for (const reg of registrations) {
-                    const success = await reg.unregister();
-                    if (success) {
-                        log('Sandbox: Unregistered host Service Worker successfully');
-                    }
-                }
-            } catch (err) {
-                console.warn('X-Flow: Failed to clean host Service Workers', err);
-            }
-        }
+        // ── 异步注销 host Service Worker（不阻塞首屏 CSS 注入与 Layout 初始化）──
+        void this.unregisterHostServiceWorkers();
 
         try {
             // iOS Safari: document.baseURI null → Vite URL 构造崩溃
@@ -67,11 +70,20 @@ export class Sandbox {
                 });
             } catch (_) {}
 
-            // 注入应用 CSS
+            const styleTarget = document.head || document.documentElement;
+            if (styleTarget && !document.querySelector('meta[name="referrer"]')) {
+                const mr = document.createElement('meta');
+                mr.name = 'referrer';
+                mr.content = 'no-referrer';
+                styleTarget.appendChild(mr);
+            }
+
+            // 注入应用 CSS（去重后写入）
+            document.querySelectorAll('style[data-xflow-app="1"]').forEach((el) => el.remove());
             const style = document.createElement('style');
             style.setAttribute('data-xflow-app', '1');
             style.textContent = appCssText;
-            document.head.appendChild(style);
+            styleTarget?.appendChild(style);
 
             // 注入字体 (Asynchronous load to prevent blocking API request)
             const fontFrag = document.createDocumentFragment();
@@ -96,7 +108,7 @@ export class Sandbox {
             };
             fontFrag.appendChild(fontLink);
 
-            document.head.appendChild(fontFrag);
+            styleTarget?.appendChild(fontFrag);
 
             // ── Splash 进度推进 ──────────────────────────────────────
             this.splashProgress(30);
@@ -132,6 +144,13 @@ export class Sandbox {
     }
 
     private ensureAppRoot() {
+        let body = document.body;
+        if (!body && document.documentElement) {
+            body = document.createElement('body');
+            document.documentElement.appendChild(body);
+        }
+        body?.classList.add('xf-boot-body');
+
         const existingRoot = document.getElementById('xflow-app-root');
         if (existingRoot instanceof HTMLElement) {
             return existingRoot;
@@ -139,16 +158,19 @@ export class Sandbox {
 
         log('Sandbox: appRoot missing after document.write() — rebuilding shell');
 
-        const body = document.body || document.createElement('body');
-        if (!document.body) {
-            body.style.cssText = 'margin:0;overflow:hidden;width:100dvw;height:100dvh;background:#0D0D12';
-            document.documentElement.appendChild(body);
+        if (body) {
+            const preservedIds = new Set(['xflow-splash', 'xflow-net-banner']);
+            Array.from(body.children).forEach((child) => {
+                const tag = child.tagName?.toLowerCase();
+                if (!preservedIds.has(child.id) && tag !== 'xflow-confirm-dialog') {
+                    child.remove();
+                }
+            });
         }
 
         const rebuiltRoot = document.createElement('div');
         rebuiltRoot.id = 'xflow-app-root';
-        rebuiltRoot.style.cssText = 'width:100%;height:100%;background:var(--bg-base,#0D0D12);color:var(--text-100,#fff);overflow:hidden;position:relative';
-        body.prepend(rebuiltRoot);
+        body?.prepend(rebuiltRoot);
         return rebuiltRoot;
     }
 

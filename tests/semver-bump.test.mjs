@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSemVer, compareVersions, bumpPatch } from '../scripts/bump-version.mjs';
@@ -29,18 +30,22 @@ assert.equal(bumpPatch('6.3.5-beta.010', true), '6.3.5');
 assert.equal(bumpPatch('6.3.5', true), '6.3.6');
 
 // 4. CLI --dry-run & anti-regression guard
+const currentVersion = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version;
+const expectedBeta = bumpPatch(currentVersion, false);
+const expectedRelease = bumpPatch(currentVersion, true);
+
 const nextBeta = spawnSync(process.execPath, [BUMP_SCRIPT, '--dry-run'], { cwd: ROOT_DIR, encoding: 'utf8' });
 assert.equal(nextBeta.status, 0, nextBeta.stderr);
-assert.match(nextBeta.stdout, /6\.3\.5-beta\.001/);
+assert.equal(nextBeta.stdout.includes(`${currentVersion} ➔ ${expectedBeta}`), true, nextBeta.stdout);
 
 const nextRelease = spawnSync(process.execPath, [BUMP_SCRIPT, '--release', '--dry-run'], { cwd: ROOT_DIR, encoding: 'utf8' });
 assert.equal(nextRelease.status, 0, nextRelease.stderr);
-assert.match(nextRelease.stdout, /6\.3\.5/);
+assert.equal(nextRelease.stdout.includes(`${currentVersion} ➔ ${expectedRelease}`), true, nextRelease.stdout);
 
 const regression = spawnSync(process.execPath, [BUMP_SCRIPT, '6.3.4-beta.001', '--dry-run'], { cwd: ROOT_DIR, encoding: 'utf8' });
 assert.notEqual(regression.status, 0, '倒退到 6.3.4-beta.001 必须被防倒退卫兵阻断');
 
-const sameVersion = spawnSync(process.execPath, [BUMP_SCRIPT, '6.3.4', '--dry-run'], { cwd: ROOT_DIR, encoding: 'utf8' });
-assert.notEqual(sameVersion.status, 0, '相同版本号 6.3.4 必须被防倒退卫兵阻断');
+const sameVersion = spawnSync(process.execPath, [BUMP_SCRIPT, currentVersion, '--dry-run'], { cwd: ROOT_DIR, encoding: 'utf8' });
+assert.notEqual(sameVersion.status, 0, `相同版本号 ${currentVersion} 必须被防倒退卫兵阻断`);
 
 console.log('   ✅ semver-bump.test.mjs passed');

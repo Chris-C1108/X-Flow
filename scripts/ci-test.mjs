@@ -65,17 +65,33 @@ runStep('自动化单元测试套件 (tests/run-all.mjs)', () => {
     execSync('node tests/run-all.mjs', { cwd: ROOT_DIR, stdio: 'inherit' });
 });
 
-function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 'truvaze.com' } = {}) {
+function createSandboxContext({
+    isIframe = false,
+    title = 'Truvaze',
+    hostname = 'truvaze.com',
+    isMobile = false,
+    documentElementNull = false,
+} = {}) {
     const timers = new Set();
     let timerSeq = 1;
+    let activeParserAborted = false;
+    let writtenHtml = '';
+    let hasWrittenAppRoot = false;
 
     function createMockElement(tag = 'div') {
+        let htmlVal = '';
         const el = {
             tagName: String(tag).toUpperCase(),
             id: '',
             className: '',
             textContent: '',
-            innerHTML: '',
+            get innerHTML() { return htmlVal; },
+            set innerHTML(v) {
+                htmlVal = String(v);
+                if (this.tagName === 'HTML' && htmlVal.includes('xflow-app-root')) {
+                    hasWrittenAppRoot = true;
+                }
+            },
             dataset: {},
             style: {
                 setProperty() {},
@@ -90,8 +106,16 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
             },
             children: [],
             childNodes: [],
-            appendChild(child) { this.children.push(child); return child; },
-            prepend(child) { this.children.unshift(child); return child; },
+            appendChild(child) {
+                this.children.push(child);
+                if (child?.id === 'xflow-app-root') hasWrittenAppRoot = true;
+                return child;
+            },
+            prepend(child) {
+                this.children.unshift(child);
+                if (child?.id === 'xflow-app-root') hasWrittenAppRoot = true;
+                return child;
+            },
             append() {},
             removeChild() {},
             remove() {},
@@ -136,21 +160,35 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
     const documentMock = {
         readyState: 'loading',
         title,
-        head: headEl,
-        body: bodyEl,
-        documentElement: docEl,
-        activeElement: bodyEl,
-        open() {},
-        write() {},
-        close() {},
+        head: documentElementNull ? null : headEl,
+        body: documentElementNull ? null : bodyEl,
+        documentElement: documentElementNull ? null : docEl,
+        activeElement: documentElementNull ? null : bodyEl,
+        open() {
+            if (activeParserAborted) return this;
+            writtenHtml = '';
+            hasWrittenAppRoot = false;
+            return this;
+        },
+        write(html) {
+            if (activeParserAborted) return;
+            writtenHtml += String(html || '');
+            if (writtenHtml.includes('id="xflow-app-root"')) {
+                hasWrittenAppRoot = true;
+            }
+        },
+        close() {
+            if (activeParserAborted) return;
+            this.readyState = 'complete';
+        },
         createElement(tag) { return createMockElement(tag); },
         createDocumentFragment() { return createMockElement('#fragment'); },
         getElementById(id) {
-            if (id === 'xflow-app-root') return appRootEl;
+            if (id === 'xflow-app-root' && hasWrittenAppRoot) return appRootEl;
             return null;
         },
         querySelector(sel) {
-            if (sel === '#xflow-app-root') return appRootEl;
+            if (sel === '#xflow-app-root' && hasWrittenAppRoot) return appRootEl;
             return null;
         },
         querySelectorAll() { return []; },
@@ -164,7 +202,12 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
         document: documentMock,
         top: isIframe ? { name: 'parent' } : null,
         self: null,
-        stop() {},
+        stop() {
+            if (documentMock.readyState === 'loading') {
+                activeParserAborted = true;
+                documentMock.readyState = 'complete';
+            }
+        },
         open() { return null; },
         addEventListener() {},
         removeEventListener() {},
@@ -184,6 +227,10 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
     windowMock.self = windowMock;
     if (!isIframe) windowMock.top = windowMock;
 
+    const ua = isMobile
+        ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
+        : 'Mozilla/5.0 CI-Runner';
+
     const sandbox = {
         window: windowMock,
         self: windowMock,
@@ -191,7 +238,7 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
         location: loc,
         history: windowMock.history,
         document: documentMock,
-        navigator: { userAgent: 'Mozilla/5.0 CI-Runner', language: 'zh-CN', languages: ['zh-CN'], maxTouchPoints: 0 },
+        navigator: { userAgent: ua, language: 'zh-CN', languages: ['zh-CN'], maxTouchPoints: isMobile ? 5 : 0 },
         console: { log() {}, info() {}, debug() {}, warn() {}, error() {}, trace() {} },
         performance: { mark() {}, measure() {}, getEntriesByType() { return []; }, getEntriesByName() { return []; }, now() { return Date.now(); } },
         setTimeout: windowMock.setTimeout,
@@ -231,11 +278,19 @@ function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 
     sandbox.window.sessionStorage = sandbox.sessionStorage;
     sandbox.unsafeWindow = windowMock;
 
-    return { sandbox, cleanup: () => timers.clear() };
+    return {
+        sandbox,
+        cleanup: () => timers.clear(),
+        getState: () => ({ activeParserAborted, writtenHtml, hasWrittenAppRoot, readyState: documentMock.readyState }),
+    };
 }
 
 runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
     const code = fs.readFileSync(path.join(ROOT_DIR, 'dist/userscript/x-flow.user.js'), 'utf8');
+
+    if (!code.includes('customElements.define("xflow-confirm-dialog"') && !code.includes("customElements.define('xflow-confirm-dialog'")) {
+        throw new Error('构建产物缺失 xflow-confirm-dialog Web Component 注册 (被误 Tree-Shaking)！');
+    }
 
     // Case A: iframe 守卫必须主动中止而不污染宿主
     {
@@ -279,14 +334,38 @@ runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
         }
     }
 
-    // Case C: 正常顶层窗口冷启动必须无未捕获异常完成执行
+    // Case C: 桌面端顶层窗口冷启动必须不被 window.stop() 阻断 document.write()
     {
-        const { sandbox, cleanup } = createSandboxContext({ isIframe: false, title: 'Truvaze', hostname: 'truvaze.com' });
+        const { sandbox, cleanup, getState } = createSandboxContext({ isIframe: false, title: 'Truvaze', hostname: 'truvaze.com' });
         try {
             vm.createContext(sandbox);
             vm.runInContext(code, sandbox);
             if (!sandbox.window.__XFLOW_INIT__) {
                 throw new Error('顶层窗口冷启动未设置 __XFLOW_INIT__ 标记！');
+            }
+            const st = getState();
+            if (!st.writtenHtml.includes('xflow-app-root') || !st.writtenHtml.includes('Content-Security-Policy')) {
+                throw new Error('桌面端冷启动 document.write() 未写入干净接管文档与 CSP！');
+            }
+        } finally {
+            cleanup();
+        }
+    }
+
+    // Case D: 移动端超早期 documentElement=null 启动不得抛出未捕获异常
+    {
+        const { sandbox, cleanup } = createSandboxContext({
+            isIframe: false,
+            title: 'Truvaze',
+            hostname: 'truvaze.com',
+            isMobile: true,
+            documentElementNull: true,
+        });
+        try {
+            vm.createContext(sandbox);
+            vm.runInContext(code, sandbox);
+            if (!sandbox.window.__XFLOW_INIT__) {
+                throw new Error('移动端早期启动未设置 __XFLOW_INIT__ 标记！');
             }
         } finally {
             cleanup();

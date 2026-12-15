@@ -27,11 +27,16 @@ const _clearEarlyBootArtifacts = () => {
 const _appRoot = document.getElementById('xflow-app-root');
 const _appHealthy = !!_appRoot?.querySelector('.app-layout') && _appRoot?.dataset.xflowState === 'ready';
 const _hasInitFlag = !!(window as any).__XFLOW_INIT__;
+const _isBooting = _hasInitFlag && (_appRoot?.dataset.xflowState === 'booting' || !!document.getElementById('xflow-splash'));
 
-if (_hasInitFlag && _appHealthy) {
-    // 已经是可用实例：仅清理早期 loading 覆盖层，避免误卡住
-    _clearEarlyBootArtifacts();
-    console.info('X-Flow: duplicate bootstrap detected, app already healthy');
+if (_hasInitFlag && (_appHealthy || _isBooting)) {
+    if (_appHealthy) {
+        // 已经是可用实例：仅清理早期 loading 覆盖层，避免误卡住
+        _clearEarlyBootArtifacts();
+        console.info('X-Flow: duplicate bootstrap detected, app already healthy');
+    } else {
+        console.info('X-Flow: duplicate bootstrap detected while booting, skipping');
+    }
 } else {
     const _isXiaoHuangNiao = window.location.hostname.includes('xiaohuangniao.me');
     if (_isXiaoHuangNiao) {
@@ -108,9 +113,9 @@ try { window.history.replaceState = (() => {}) as any; } catch (_) {}
 (window as any).__XFLOW_ORIG_OPEN__ = typeof window.open === 'function' ? window.open.bind(window) : null;
 window.open = () => null;
 
-// 1c. window.stop() — 取消所有挂起的网络请求（React chunk 加载）
-//     window.stop() 停止网络资源加载，不影响已执行的 JS
-window.stop();
+// 1c. 桌面端不可在 document.open() 前调用 window.stop()：
+//     HTML Standard §8.4.3 规定 loading 阶段调用 window.stop() 会永久置位 active_parser_was_aborted，
+//     导致后续 document.open() / document.write() 静默失效；移动端则会在 Layer 2 内部调用 window.stop()。
 
 // 1d. 清除所有定时器: 杀死 React inline script 注册的异步任务
 //     在 document-start 阶段，定时器数量极少（React bootstrap 可能注册了 0-5 个）
@@ -195,13 +200,51 @@ const _htmlContent = [
     '</body>'
 ].join('');
 
-if (_isMobile) {
-    document.documentElement.innerHTML = _htmlContent;
-} else {
-    document.open();
-    document.write('<!DOCTYPE html><html lang="zh-CN">' + _htmlContent + '</html>');
-    document.close();
-}
+const _writeCleanInnerHtml = () => {
+    try { window.stop(); } catch (_) {}
+    const rootEl = document.documentElement;
+    if (rootEl) {
+        rootEl.innerHTML = _htmlContent;
+        return true;
+    }
+    return false;
+};
+
+const _applyCleanSlate = () => {
+    if (_isMobile) {
+        if (!_writeCleanInnerHtml()) {
+            let applied = false;
+            const applyOnce = () => {
+                if (applied) return false;
+                if (_writeCleanInnerHtml()) {
+                    applied = true;
+                    return true;
+                }
+                return false;
+            };
+            const docObserver = new MutationObserver(() => {
+                if (applyOnce()) docObserver.disconnect();
+            });
+            docObserver.observe(document, { childList: true });
+            window.addEventListener('DOMContentLoaded', () => {
+                if (applyOnce()) docObserver.disconnect();
+            }, { once: true });
+        }
+        return;
+    }
+
+    try {
+        document.open();
+        document.write('<!DOCTYPE html><html lang="zh-CN">' + _htmlContent + '</html>');
+        document.close();
+    } catch (_) {}
+
+    if (!document.getElementById('xflow-app-root')) {
+        _writeCleanInnerHtml();
+    }
+};
+
+_applyCleanSlate();
 
 // ═══════════════════════════════════════════════════════════════
 // Layer 3: Post-write 恢复与验证
@@ -232,6 +275,7 @@ document.createElement = function(tag: string, options?: ElementCreationOptions)
 };
 
 // MutationObserver 兜底：捕获任何绕过 createElement 的 iframe 注入
+const _observeTarget = document.documentElement || document;
 new MutationObserver((mutations) => {
     // ⚠️ 严防 React Hydration 删除 meta[name="referrer"]
     if (!document.querySelector('meta[name="referrer"]')) {
@@ -252,7 +296,7 @@ new MutationObserver((mutations) => {
             }
         }
     }
-}).observe(document.documentElement, { childList: true, subtree: true });
+}).observe(_observeTarget, { childList: true, subtree: true });
 
 // ── 启动应用 ──────────────────────────────────────────────────
 console.log('X-Flow v6 Pro: 3-layer defense active — clean slate');
@@ -305,15 +349,21 @@ const _verifyAndRecover = () => {
     console.warn(`X-Flow: app shell unhealthy (state=${appRoot?.dataset.xflowState ?? 'missing'}) — re-injecting!`);
 
     // 强制清洗 body
-    document.body.innerHTML = '';
-    document.body.style.cssText = 'margin:0;overflow:hidden;width:100dvw;height:100dvh;background:#0D0D12;position:fixed;inset:0';
+    let body = document.body;
+    if (!body && document.documentElement) {
+        body = document.createElement('body');
+        document.documentElement.appendChild(body);
+    }
+    if (body) {
+        body.innerHTML = '';
+        body.classList.add('xf-boot-body');
+    }
 
-    // 重建 appRoot
+    // 重建 appRoot（由 01_core.css #xflow-app-root 控制 fixed 布局，避免 inline cssText 覆盖）
     const newRoot = document.createElement('div');
     newRoot.id = 'xflow-app-root';
-    newRoot.style.cssText = 'width:100%;height:100%;background:var(--bg-base,#0D0D12);color:var(--text-100,#fff);overflow:hidden;position:relative';
     newRoot.dataset.xflowState = 'recovering';
-    document.body.appendChild(newRoot);
+    body?.appendChild(newRoot);
 
     // 重新注入 meta referrer
     if (!document.querySelector('meta[name="referrer"]')) {

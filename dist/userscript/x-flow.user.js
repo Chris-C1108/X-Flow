@@ -4,7 +4,7 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.5-beta.001
+// @version            6.3.5-beta.002
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
@@ -19,6 +19,8 @@
 // @match              *://*.x-ero-anime.com/*
 // @match              *://truvaze.com/*
 // @match              *://*.truvaze.com/*
+// @match              *://twitter-ero-video-ranking.com/*
+// @match              *://*.twitter-ero-video-ranking.com/*
 // @match              *://twihub.net/*
 // @match              *://*.twihub.net/*
 // @match              *://twihub.link/*
@@ -48,6 +50,7 @@
 // @connect            video.twimg.com
 // @connect            pbs.twimg.com
 // @connect            truvaze.com
+// @connect            twitter-ero-video-ranking.com
 // @connect            twihub.net
 // @connect            twihub.link
 // @connect            raw.githubusercontent.com
@@ -4259,7 +4262,7 @@
     if (value >= 1e4) return (value / 1e4).toFixed(1).replace(/\.0$/, "") + wanUnit;
     return String(value);
   }
-  const SCRIPT_VERSION = "6.3.5-beta.001";
+  const SCRIPT_VERSION = "6.3.5-beta.002";
   function getScriptVersion() {
     var _a;
     try {
@@ -5192,7 +5195,209 @@
       vv.addEventListener("scroll", syncKeyboardHeight);
     }
   }
+  const confirmDialogCss = `
+:host {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    touch-action: none;
+    contain: layout style;
+}
+.xflow-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    opacity: 0;
+    transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+    width: 100vw;
+    height: 100vh;
+}
+.xflow-confirm-overlay.show {
+    opacity: 1;
+}
+.xflow-confirm-modal {
+    background: #181824;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 24px;
+    max-width: 420px;
+    width: 100%;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    transform: scale(0.92) translateY(8px);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    box-sizing: border-box;
+}
+.xflow-confirm-overlay.show .xflow-confirm-modal {
+    transform: scale(1) translateY(0);
+}
+.xflow-confirm-modal h3 {
+    margin: 0 0 10px 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+}
+.xflow-confirm-modal p {
+    margin: 0 0 24px 0;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.75);
+    line-height: 1.5;
+}
+.xflow-confirm-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+}
+.xflow-confirm-btn {
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s ease;
+    outline: none;
+}
+.xflow-confirm-btn.cancel-btn {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.85);
+}
+.xflow-confirm-btn.cancel-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+.xflow-confirm-btn.confirm-btn {
+    background: #00F0FF;
+    color: #000;
+    font-weight: 700;
+}
+.xflow-confirm-btn.confirm-btn:hover {
+    background: #38f5ff;
+    box-shadow: 0 0 16px rgba(0, 240, 255, 0.4);
+}
+.xflow-confirm-btn:active {
+    transform: scale(0.96);
+}
+@media (prefers-reduced-motion: reduce) {
+    .xflow-confirm-overlay,
+    .xflow-confirm-modal,
+    .xflow-confirm-btn {
+        transition: opacity 0.12s ease-out;
+        transform: none;
+    }
+}
+`;
+  class ConfirmModalElement extends HTMLElement {
+    constructor() {
+      super();
+      this.activeKeyHandler = null;
+      this.shadow = this.attachShadow({ mode: "open" });
+    }
+    disconnectedCallback() {
+      if (this.activeKeyHandler) {
+        document.removeEventListener("keydown", this.activeKeyHandler, true);
+        this.activeKeyHandler = null;
+      }
+    }
+    open(title, message, onConfirm, onCancel) {
+      var _a, _b;
+      this.shadow.innerHTML = "";
+      if (typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in this.shadow) {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(confirmDialogCss);
+        this.shadow.adoptedStyleSheets = [sheet];
+      } else {
+        const style = document.createElement("style");
+        style.textContent = confirmDialogCss;
+        this.shadow.appendChild(style);
+      }
+      const overlay = document.createElement("div");
+      overlay.className = "xflow-confirm-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.innerHTML = `
+            <div class="xflow-confirm-modal">
+                <h3></h3>
+                <p></p>
+                <div class="xflow-confirm-actions">
+                    <button type="button" class="xflow-confirm-btn cancel-btn" id="confirm-cancel">${escapeHtml(t("confirmNo"))}</button>
+                    <button type="button" class="xflow-confirm-btn confirm-btn" id="confirm-ok">${escapeHtml(t("confirmYes"))}</button>
+                </div>
+            </div>
+        `;
+      overlay.querySelector("h3").textContent = title;
+      overlay.querySelector("p").textContent = message;
+      this.shadow.appendChild(overlay);
+      requestAnimationFrame(() => {
+        overlay.classList.add("show");
+      });
+      let settled = false;
+      const cleanup = () => {
+        if (this.activeKeyHandler) {
+          document.removeEventListener("keydown", this.activeKeyHandler, true);
+          this.activeKeyHandler = null;
+        }
+        overlay.classList.remove("show");
+        setTimeout(() => {
+          this.remove();
+        }, 250);
+      };
+      const finish = (callback) => {
+        if (settled) return;
+        settled = true;
+        try {
+          callback == null ? void 0 : callback();
+        } finally {
+          cleanup();
+        }
+      };
+      const stopLeak = (e) => {
+        e.stopPropagation();
+      };
+      ["touchstart", "touchmove", "touchend", "touchcancel", "pointerdown", "wheel", "contextmenu"].forEach((evt) => {
+        overlay.addEventListener(evt, stopLeak, { passive: true });
+      });
+      this.activeKeyHandler = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(onCancel);
+        }
+      };
+      document.addEventListener("keydown", this.activeKeyHandler, true);
+      (_a = overlay.querySelector("#confirm-ok")) == null ? void 0 : _a.addEventListener("click", () => {
+        finish(onConfirm);
+      });
+      (_b = overlay.querySelector("#confirm-cancel")) == null ? void 0 : _b.addEventListener("click", () => {
+        finish(onCancel);
+      });
+      overlay.addEventListener("click", (e) => {
+        const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+        if (e.target === overlay || path.length > 0 && path[0] === overlay) {
+          finish(onCancel);
+        }
+      });
+    }
+  }
+  function ensureConfirmModalElement() {
+    if (typeof customElements !== "undefined" && !customElements.get("xflow-confirm-dialog")) {
+      customElements.define("xflow-confirm-dialog", ConfirmModalElement);
+    }
+  }
+  ensureConfirmModalElement();
   function showConfirmModal(title, message, onConfirm, onCancel) {
+    ensureConfirmModalElement();
     const dialog = document.createElement("xflow-confirm-dialog");
     const openDialog = typeof document.querySelector === "function" ? document.querySelector("dialog[open]") : null;
     const mountRoot = openDialog && openDialog.isConnected !== false ? openDialog : document.body || document.documentElement;
@@ -7640,21 +7845,23 @@
       }
       return _Sandbox2._instance;
     }
+    async unregisterHostServiceWorkers() {
+      if (typeof navigator === "undefined" || !navigator.serviceWorker) return;
+      try {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const reg of registrations) {
+          const success = await reg.unregister();
+          if (success) {
+            log("Sandbox: Unregistered host Service Worker successfully");
+          }
+        }
+      } catch (err) {
+        console.warn("X-Flow: Failed to clean host Service Workers", err);
+      }
+    }
     async initialize() {
       if (this.appRoot) return;
-      if (typeof navigator !== "undefined" && navigator.serviceWorker) {
-        try {
-          const registrations = await navigator.serviceWorker.getRegistrations();
-          for (const reg of registrations) {
-            const success = await reg.unregister();
-            if (success) {
-              log("Sandbox: Unregistered host Service Worker successfully");
-            }
-          }
-        } catch (err) {
-          console.warn("X-Flow: Failed to clean host Service Workers", err);
-        }
-      }
+      void this.unregisterHostServiceWorkers();
       try {
         try {
           const OriginalURL = window.URL;
@@ -7668,10 +7875,18 @@
           });
         } catch (_) {
         }
+        const styleTarget = document.head || document.documentElement;
+        if (styleTarget && !document.querySelector('meta[name="referrer"]')) {
+          const mr = document.createElement("meta");
+          mr.name = "referrer";
+          mr.content = "no-referrer";
+          styleTarget.appendChild(mr);
+        }
+        document.querySelectorAll('style[data-xflow-app="1"]').forEach((el) => el.remove());
         const style = document.createElement("style");
         style.setAttribute("data-xflow-app", "1");
         style.textContent = appCssText;
-        document.head.appendChild(style);
+        styleTarget == null ? void 0 : styleTarget.appendChild(style);
         const fontFrag = document.createDocumentFragment();
         const preconnect1 = document.createElement("link");
         preconnect1.rel = "preconnect";
@@ -7690,7 +7905,7 @@
           this.media = "all";
         };
         fontFrag.appendChild(fontLink);
-        document.head.appendChild(fontFrag);
+        styleTarget == null ? void 0 : styleTarget.appendChild(fontFrag);
         this.splashProgress(30);
         this.splashProgress(60);
         this.appRoot = this.ensureAppRoot();
@@ -7714,20 +7929,30 @@
       }
     }
     ensureAppRoot() {
+      let body = document.body;
+      if (!body && document.documentElement) {
+        body = document.createElement("body");
+        document.documentElement.appendChild(body);
+      }
+      body == null ? void 0 : body.classList.add("xf-boot-body");
       const existingRoot = document.getElementById("xflow-app-root");
       if (existingRoot instanceof HTMLElement) {
         return existingRoot;
       }
       log("Sandbox: appRoot missing after document.write() \u2014 rebuilding shell");
-      const body = document.body || document.createElement("body");
-      if (!document.body) {
-        body.style.cssText = "margin:0;overflow:hidden;width:100dvw;height:100dvh;background:#0D0D12";
-        document.documentElement.appendChild(body);
+      if (body) {
+        const preservedIds =  new Set(["xflow-splash", "xflow-net-banner"]);
+        Array.from(body.children).forEach((child) => {
+          var _a;
+          const tag = (_a = child.tagName) == null ? void 0 : _a.toLowerCase();
+          if (!preservedIds.has(child.id) && tag !== "xflow-confirm-dialog") {
+            child.remove();
+          }
+        });
       }
       const rebuiltRoot = document.createElement("div");
       rebuiltRoot.id = "xflow-app-root";
-      rebuiltRoot.style.cssText = "width:100%;height:100%;background:var(--bg-base,#0D0D12);color:var(--text-100,#fff);overflow:hidden;position:relative";
-      body.prepend(rebuiltRoot);
+      body == null ? void 0 : body.prepend(rebuiltRoot);
       return rebuiltRoot;
     }
     splashProgress(pct) {
@@ -7842,9 +8067,14 @@
   const _appRoot = document.getElementById("xflow-app-root");
   const _appHealthy = !!(_appRoot == null ? void 0 : _appRoot.querySelector(".app-layout")) && (_appRoot == null ? void 0 : _appRoot.dataset.xflowState) === "ready";
   const _hasInitFlag = !!window.__XFLOW_INIT__;
-  if (_hasInitFlag && _appHealthy) {
-    _clearEarlyBootArtifacts();
-    console.info("X-Flow: duplicate bootstrap detected, app already healthy");
+  const _isBooting = _hasInitFlag && ((_appRoot == null ? void 0 : _appRoot.dataset.xflowState) === "booting" || !!document.getElementById("xflow-splash"));
+  if (_hasInitFlag && (_appHealthy || _isBooting)) {
+    if (_appHealthy) {
+      _clearEarlyBootArtifacts();
+      console.info("X-Flow: duplicate bootstrap detected, app already healthy");
+    } else {
+      console.info("X-Flow: duplicate bootstrap detected while booting, skipping");
+    }
   } else {
     const _isXiaoHuangNiao = window.location.hostname.includes("xiaohuangniao.me");
     if (_isXiaoHuangNiao) {
@@ -7918,7 +8148,6 @@
     }
     window.__XFLOW_ORIG_OPEN__ = typeof window.open === "function" ? window.open.bind(window) : null;
     window.open = () => null;
-    window.stop();
     const _noop = () => {
     };
     const _sentinelTimerId = window.setTimeout(_noop, 0);
@@ -7973,13 +8202,51 @@
       "</div>",
       "</body>"
     ].join("");
-    if (_isMobile) {
-      document.documentElement.innerHTML = _htmlContent;
-    } else {
-      document.open();
-      document.write('<!DOCTYPE html><html lang="zh-CN">' + _htmlContent + "</html>");
-      document.close();
-    }
+    const _writeCleanInnerHtml = () => {
+      try {
+        window.stop();
+      } catch (_) {
+      }
+      const rootEl = document.documentElement;
+      if (rootEl) {
+        rootEl.innerHTML = _htmlContent;
+        return true;
+      }
+      return false;
+    };
+    const _applyCleanSlate = () => {
+      if (_isMobile) {
+        if (!_writeCleanInnerHtml()) {
+          let applied = false;
+          const applyOnce = () => {
+            if (applied) return false;
+            if (_writeCleanInnerHtml()) {
+              applied = true;
+              return true;
+            }
+            return false;
+          };
+          const docObserver = new MutationObserver(() => {
+            if (applyOnce()) docObserver.disconnect();
+          });
+          docObserver.observe(document, { childList: true });
+          window.addEventListener("DOMContentLoaded", () => {
+            if (applyOnce()) docObserver.disconnect();
+          }, { once: true });
+        }
+        return;
+      }
+      try {
+        document.open();
+        document.write('<!DOCTYPE html><html lang="zh-CN">' + _htmlContent + "</html>");
+        document.close();
+      } catch (_) {
+      }
+      if (!document.getElementById("xflow-app-root")) {
+        _writeCleanInnerHtml();
+      }
+    };
+    _applyCleanSlate();
     window.requestAnimationFrame = _origRAF;
     window.onerror = (msg) => {
       if (typeof msg === "string" && (msg.includes("React") || msg.includes("#418") || msg.includes("hydrat") || msg.includes("Minified") || msg.includes("__next") || msg.includes("NEXT"))) {
@@ -7995,6 +8262,7 @@
       }
       return el;
     };
+    const _observeTarget = document.documentElement || document;
     new MutationObserver((mutations) => {
       if (!document.querySelector('meta[name="referrer"]')) {
         const mr = document.createElement("meta");
@@ -8012,7 +8280,7 @@
           }
         }
       }
-    }).observe(document.documentElement, { childList: true, subtree: true });
+    }).observe(_observeTarget, { childList: true, subtree: true });
     console.log("X-Flow v6 Pro: 3-layer defense active \u2014 clean slate");
     const _removeSplash = () => {
       var _a;
@@ -8047,13 +8315,19 @@
       const shellReady = !!(appRoot == null ? void 0 : appRoot.querySelector(".app-layout")) && !!(appRoot == null ? void 0 : appRoot.querySelector("#main-scroll"));
       if (shellReady && (appRoot == null ? void 0 : appRoot.dataset.xflowState) === "ready") return;
       console.warn(`X-Flow: app shell unhealthy (state=${(appRoot == null ? void 0 : appRoot.dataset.xflowState) ?? "missing"}) \u2014 re-injecting!`);
-      document.body.innerHTML = "";
-      document.body.style.cssText = "margin:0;overflow:hidden;width:100dvw;height:100dvh;background:#0D0D12;position:fixed;inset:0";
+      let body = document.body;
+      if (!body && document.documentElement) {
+        body = document.createElement("body");
+        document.documentElement.appendChild(body);
+      }
+      if (body) {
+        body.innerHTML = "";
+        body.classList.add("xf-boot-body");
+      }
       const newRoot = document.createElement("div");
       newRoot.id = "xflow-app-root";
-      newRoot.style.cssText = "width:100%;height:100%;background:var(--bg-base,#0D0D12);color:var(--text-100,#fff);overflow:hidden;position:relative";
       newRoot.dataset.xflowState = "recovering";
-      document.body.appendChild(newRoot);
+      body == null ? void 0 : body.appendChild(newRoot);
       if (!document.querySelector('meta[name="referrer"]')) {
         const mr = document.createElement("meta");
         mr.name = "referrer";

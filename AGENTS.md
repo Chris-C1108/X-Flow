@@ -26,6 +26,8 @@
    5. `git tag -a vX.Y.Z -m "Release vX.Y.Z" && git push origin vX.Y.Z`（触发 `release.yml`）
    6. `npm run bump`（开启 `vX.Y.(Z+1)-beta.001`）
    7. `npm run ci:check && git add . && git commit -m "chore(test): vX.Y.(Z+1)-beta.001" && git push origin dev`
+5. **日常修复 / 功能自动提交 `dev` 分支闭环**：
+   - 每完成一次修复或功能添加并通过验证后，**自动**在 `dev` 分支完成闭环：若当前预发布版本已推送过远端则先执行 `npm run bump` 自增 beta 版本号 → 运行 `npm run ci:check` 确认全项门禁通过 → `git add -A && git commit` → `git push origin dev`（仅推送 `dev`，绝不自动推送 `master` 或打正式版 Tag）。
 
 ---
 
@@ -35,7 +37,7 @@
    - **FORBIDDEN**：任何网络遥测、用户行为回传（`telemetry.x-flow.ccwu.cc` 已永久下线）、设备指纹、引入 `rollup-plugin-obfuscator` / `eval(p,a,c,k)` / `_0x...` 变量混淆、`minify: true`。
    - **USE**：100% 纯本地运行，`vite.config.ts` 保持 `minify: false` + 注释剥离 + Acorn AST 审查；单文件体积硬上限 1.8 MB（目标 < 500 KiB）。
 2. **SPA 接管与 Shadow DOM 隔离**：
-   - 宿主是动态 React/Next.js SPA，`@run-at document-start` 必须先冻结导航/定时器，桌面走 `document.open()` + CSP `<meta>`，移动端走 `window.stop()` + `innerHTML` 避开 `about:blank`。
+   - 宿主是动态 React/Next.js SPA，`@run-at document-start` 必须先冻结导航/定时器，桌面走 `document.open()` + CSP `<meta>`（桌面端严禁在 `document.open()` 前调用 `window.stop()`），移动端走 `window.stop()` + `innerHTML` 避开 `about:blank`。
    - 弹窗挂载优先探测 `document.querySelector('dialog[open]')` 继承 Top Layer；Light DOM `body > :not(...)` 规则必须豁免 `:not(xflow-confirm-dialog)`；Shadow DOM 外部交互判断使用 `e.composedPath()`。
    - 浮层外部点击关闭一律用 `click`（严禁 `pointerdown`/`touchstart` capture 防松手穿透），并在覆盖层阻断 `touch*/pointerdown/wheel` 冒泡。
 3. **CSS 与渲染治理**：
