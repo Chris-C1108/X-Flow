@@ -1,5 +1,7 @@
+import { ReactiveStore, StoreChangeListener } from './ReactiveStore';
+
 /**
- * 持久化存储 — localStorage + GM_setValue 双通道
+ * 持久化存储 — localStorage + GM_setValue 双通道 + 跨标签页响应式订阅
  */
 export const STORAGE_KEYS = {
     LOOP: 'xflow_loop',
@@ -32,11 +34,19 @@ export function saveJSON(key: string, value: any) { try { localStorage.setItem(k
 
 /** GM_setValue 读写（跨域共享：real/anime 两域共用）*/
 export function loadGM(key: string, fallback: any): any {
-    try {
-        const raw = GM_getValue(key, '');
-        return raw ? JSON.parse(raw as string) : fallback;
-    } catch { return fallback; }
+    return ReactiveStore.get(key, fallback);
 }
+
 export function saveGM(key: string, value: any): void {
-    try { GM_setValue(key, JSON.stringify(value)); } catch { }
+    ReactiveStore.set(key, value);
+}
+
+/** 对称删除持久化键（同步清理 GM 与 localStorage 灾备）*/
+export function deleteGM(key: string): void {
+    ReactiveStore.remove(key);
+}
+
+/** 订阅跨标签页状态变更 */
+export function subscribeStorage<T = any>(key: string, listener: StoreChangeListener<T>): () => void {
+    return ReactiveStore.subscribe<T>(key, listener);
 }

@@ -1,11 +1,13 @@
 import { VirtualList } from './VirtualList';
 import { PoolManager } from '../api/PoolManager';
 import { formatTime, escapeHtml, formatCount } from '../utils/Format';
-import { loadJSON, saveJSON, loadGM, saveGM, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
+import { loadJSON, saveJSON, loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
 import { fetchComments, postComment, Comment } from '../api/CommentService';
 import { AdapterManager } from '../api/adapters/AdapterManager';
 import { t } from '../utils/i18n';
 import { ProgressManager } from '../engine/ProgressManager';
+import { showConfirmModal } from '../utils/Dom';
+import { copyToClipboard } from '../utils/Clipboard';
 
 function escapeCSSUrl(url: string) {
     return url.replace(/["'\\]/g, '\\$&');
@@ -60,6 +62,22 @@ export class TikTokMode {
         this.bookmarksList = loadGM(STORAGE_KEYS.BOOKMARKS_V2, []) as BookmarkItem[];
         this.bookmarks = new Set(this.bookmarksList.map(b => b.id));
         this.likes = new Set(loadGM(STORAGE_KEYS.LIKES, []) as string[]);
+        // ── 跨标签页响应式同步 ──
+        subscribeStorage<BookmarkItem[]>(STORAGE_KEYS.BOOKMARKS_V2, (newList) => {
+            if (Array.isArray(newList)) {
+                this.bookmarksList = newList;
+                this.bookmarks = new Set(newList.map(b => b.id));
+                this.updateActionButtons();
+            }
+        });
+
+        subscribeStorage<string[]>(STORAGE_KEYS.LIKES, (newLikes) => {
+            if (Array.isArray(newLikes)) {
+                this.likes = new Set(newLikes);
+                this.updateActionButtons();
+            }
+        });
+
         this.playbackRate = loadJSON(STORAGE_KEYS.PLAYBACK_RATE, 1) as number;
         const savedVol = loadJSON(STORAGE_KEYS.VOLUME, { volume: 0.7, muted: false }) as { volume: number; muted: boolean };
         this.volume = savedVol.volume;
@@ -613,7 +631,10 @@ export class TikTokMode {
 
             const linksText = links.join('\n');
             try {
-                await navigator.clipboard.writeText(linksText);
+                const copied = await copyToClipboard(linksText);
+                if (!copied) {
+                    throw new Error('Clipboard copy failed');
+                }
 
                 // Track batch copy
                 const currentItem = this.pool.getDataPool()[this.currentIndex];
@@ -632,7 +653,6 @@ export class TikTokMode {
                     authorCopyBtn.style.removeProperty('color');
                 }, 1500);
 
-                const { showConfirmModal } = await import('../utils/Dom');
                 showConfirmModal(
                     '标记已下载',
                     `已复制 ${links.length} 个视频链接。是否将这些视频标记为已下载？`,
@@ -981,7 +1001,9 @@ export class TikTokMode {
     private restorePlaylist() {
         if (!this.hasBackup) return;
 
-        this.pool.setCustomDataPool(this.backupCustomPool);
+        if (this.backupCustomPool) {
+            this.pool.setCustomDataPool(this.backupCustomPool);
+        }
         const idx = this.backupIndex;
 
         // Clear backup references
@@ -1109,6 +1131,15 @@ export class TikTokMode {
         });
     }
 
+    private updateActionButtons() {
+        const list = this.pool.getDataPool();
+        const item = list[this.currentIndex];
+        const bookmarkBtn = this.uiLayer?.querySelector('#tm-bookmark-btn');
+        if (bookmarkBtn && item) {
+            bookmarkBtn.classList.toggle('active', this.bookmarks.has(String(item.id)));
+        }
+    }
+
     private playCurrent() {
         const list = this.pool.getDataPool();
         if (!list.length) return;
@@ -1125,17 +1156,7 @@ export class TikTokMode {
         this.titleText.style.display = item.title ? '' : 'none';
         
         this.updateCountUI();
-
-
-
-        const bookmarkBtn = this.uiLayer.querySelector('#tm-bookmark-btn');
-        if (bookmarkBtn) {
-            if (this.bookmarks.has(videoId)) {
-                bookmarkBtn.classList.add('active');
-            } else {
-                bookmarkBtn.classList.remove('active');
-            }
-        }
+        this.updateActionButtons();
         
         const commentCountTxt = this.uiLayer.querySelector('#tm-comment-count');
         if (commentCountTxt) {

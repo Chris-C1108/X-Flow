@@ -25,10 +25,17 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        GM_deleteValue
+// @grant        GM_setClipboard
 // @grant        GM_openInTab
+// @grant        GM_addValueChangeListener
+// @grant        GM_removeValueChangeListener
 // @run-at       document-start
 // @noframes     true
-// @require      file:///D:/01_Development/X-Flow/dist/userscript/x-flow.user.js
+// @require      file:///Users/chen/My_Disk/coding_2026/X-Flow/dist/userscript/x-flow.user.js
 // ==/UserScript==
 
-console.log('[X-Flow] Dev Loader active. Loading: file:///D:/01_Development/X-Flow/dist/userscript/x-flow.user.js');
+// 开发调试说明：
+// 1. 本地产物直连：将上方 @require 修改为本机仓库 dist/userscript/x-flow.user.js 的 file:// 绝对路径（macOS/Windows 通用）；
+// 2. 热更新调试：运行 `npm run dev` 后直接安装终端输出的 http://localhost:5173/ 开发脚本，无需手动维护此文件。
+console.log('[X-Flow] Dev Loader active.');

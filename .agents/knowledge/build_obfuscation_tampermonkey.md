@@ -1,4 +1,14 @@
-# Tampermonkey 脚本 Build 混淆加密
+# Tampermonkey 脚本 Build 混淆加密（❌ 已废止 / 平台违规禁令）
+
+> ❌ **DEPRECATED / FORBIDDEN (GreasyFork & SleazyFork 平台硬红线)**
+> **严禁在 X-Flow 或任何面向 GreasyFork / SleazyFork 分发的脚本中使用 `rollup-plugin-obfuscator`、`javascript-obfuscator` 或任何代码混淆/重命名压缩工具！**
+> 平台代码审计严格要求分发产物保持完全透明可审计。自 `v6.3.4` 起，`rollup-plugin-obfuscator` 已从 `package.json` 彻底移除，并由 `scripts/compliance-lint.mjs` (`[2/7]` 与 `[4/7]`) 静态阻断 `_0x...` 标识符与混淆依赖。
+>
+> - **FORBIDDEN**: 启用混淆插件、`minify: true` 或 `mangle: true`
+> - **USE**: `vite.config.ts` 保持 `minify: false` + 注释剥离 + Acorn AST 语法透明审计
+
+---
+### 以下为历史踩坑存档（切勿在生产构建中重新启用）
 
 - **Subject:** 为 Vite + vite-plugin-monkey 构建的 Tampermonkey 用户脚本添加 JS 混淆保护
 - **Env:** Vite 5, vite-plugin-monkey, rollup-plugin-obfuscator (javascript-obfuscator 内核)

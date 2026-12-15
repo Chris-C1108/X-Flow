@@ -1,0 +1,36 @@
+name: X-Flow CI Quality & Compliance
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master, dev ]
+  workflow_dispatch:
+
+jobs:
+  compliance-and-build:
+    name: 🛡️ 合规门禁与安全质量核验
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node.js 环境 (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 安装项目依赖
+        run: npm ci
+
+      - name: 执行 CI 综合质量与安全门禁
+        run: npm run ci:check
+
+      - name: 暂存构建产物 (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: userscript-dist
+          path: |
+            dist/userscript/x-flow.user.js
+            dist/userscript/x-flow.meta.js

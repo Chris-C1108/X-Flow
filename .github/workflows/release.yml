@@ -1,0 +1,36 @@
+name: X-Flow Safe Release Pipeline
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-and-release:
+    name: 🚀 GitHub Release 资产发布
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node.js 环境 (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 安装项目依赖
+        run: npm ci
+
+      - name: 执行生产构建与合规门禁
+        run: npm run ci:check
+
+      - name: 创建 GitHub Release 并上传用户脚本
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/userscript/x-flow.user.js
+            dist/userscript/x-flow.meta.js
+          generate_release_notes: true

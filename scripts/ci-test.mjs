@@ -1,0 +1,288 @@
+/**
+ * X-Flow CI 自动化构建与质量核验套件
+ *
+ * 1. 版本多处强同步校验 (package.json === src/runtime/version.ts)
+ * 2. TypeScript 静态类型检查 (tsc --noEmit)
+ * 3. Vite 生产构建与伴生元信息 (.user.js + .meta.js)
+ * 4. GreasyFork/SleazyFork 7重合规与架构门禁 (compliance-lint)
+ * 5. 自动化核心单元测试 (tests/run-all.mjs)
+ * 6. VM 无头沙箱启动与防重入/CF/iframe 守卫烟雾测试
+ */
+
+import { execSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import vm from 'vm';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+function runStep(name, fn) {
+    process.stdout.write(`▶ 正在执行: ${name}... `);
+    try {
+        fn();
+        console.log('✅ 通过');
+    } catch (err) {
+        console.log('❌ 失败');
+        console.error('\n' + (err?.message || err));
+        process.exit(1);
+    }
+}
+
+console.log('====================================================');
+console.log('🚀 X-Flow 自动化 CI 构建与质量检验流程');
+console.log('====================================================\n');
+
+runStep('版本号多处强同步校验', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+    const version = pkg.version;
+    const verTs = fs.readFileSync(path.join(ROOT_DIR, 'src/runtime/version.ts'), 'utf8');
+    if (!verTs.includes(`SCRIPT_VERSION = '${version}'`)) {
+        throw new Error(`src/runtime/version.ts SCRIPT_VERSION 未同步版本 ${version}`);
+    }
+});
+
+runStep('TypeScript 类型检查 (npm run typecheck)', () => {
+    execSync('npm run typecheck', { cwd: ROOT_DIR, stdio: 'inherit' });
+});
+
+runStep('生产构建与元数据生成 (npm run build)', () => {
+    execSync('npm run build', { cwd: ROOT_DIR, stdio: 'pipe' });
+    if (!fs.existsSync(path.join(ROOT_DIR, 'dist/userscript/x-flow.user.js'))) {
+        throw new Error('未生成 dist/userscript/x-flow.user.js 产物！');
+    }
+    if (!fs.existsSync(path.join(ROOT_DIR, 'dist/userscript/x-flow.meta.js'))) {
+        throw new Error('未生成 dist/userscript/x-flow.meta.js 元信息伴生文件！');
+    }
+});
+
+runStep('7重合规与架构静态门禁 (compliance-lint)', () => {
+    execSync('node scripts/compliance-lint.mjs', { cwd: ROOT_DIR, stdio: 'inherit' });
+});
+
+runStep('自动化单元测试套件 (tests/run-all.mjs)', () => {
+    execSync('node tests/run-all.mjs', { cwd: ROOT_DIR, stdio: 'inherit' });
+});
+
+function createSandboxContext({ isIframe = false, title = 'Truvaze', hostname = 'truvaze.com' } = {}) {
+    const timers = new Set();
+    let timerSeq = 1;
+
+    function createMockElement(tag = 'div') {
+        const el = {
+            tagName: String(tag).toUpperCase(),
+            id: '',
+            className: '',
+            textContent: '',
+            innerHTML: '',
+            dataset: {},
+            style: {
+                setProperty() {},
+                removeProperty() {},
+                cssText: '',
+            },
+            classList: {
+                add() {},
+                remove() {},
+                toggle() {},
+                contains() { return false; },
+            },
+            children: [],
+            childNodes: [],
+            appendChild(child) { this.children.push(child); return child; },
+            prepend(child) { this.children.unshift(child); return child; },
+            append() {},
+            removeChild() {},
+            remove() {},
+            setAttribute() {},
+            getAttribute() { return null; },
+            hasAttribute() { return false; },
+            addEventListener() {},
+            removeEventListener() {},
+            dispatchEvent() { return true; },
+            querySelector() { return null; },
+            querySelectorAll() { return []; },
+            closest() { return null; },
+            attachShadow() {
+                return {
+                    innerHTML: '',
+                    adoptedStyleSheets: [],
+                    appendChild() {},
+                    querySelector() { return null; },
+                };
+            },
+        };
+        return el;
+    }
+
+    const headEl = createMockElement('head');
+    const bodyEl = createMockElement('body');
+    const docEl = createMockElement('html');
+    const appRootEl = createMockElement('div');
+    appRootEl.id = 'xflow-app-root';
+
+    const loc = {
+        href: `https://${hostname}/`,
+        origin: `https://${hostname}`,
+        hostname,
+        pathname: '/',
+        search: '',
+        replace() {},
+        assign() {},
+        reload() {},
+    };
+
+    const documentMock = {
+        readyState: 'loading',
+        title,
+        head: headEl,
+        body: bodyEl,
+        documentElement: docEl,
+        activeElement: bodyEl,
+        open() {},
+        write() {},
+        close() {},
+        createElement(tag) { return createMockElement(tag); },
+        createDocumentFragment() { return createMockElement('#fragment'); },
+        getElementById(id) {
+            if (id === 'xflow-app-root') return appRootEl;
+            return null;
+        },
+        querySelector(sel) {
+            if (sel === '#xflow-app-root') return appRootEl;
+            return null;
+        },
+        querySelectorAll() { return []; },
+        addEventListener() {},
+        removeEventListener() {},
+    };
+
+    const windowMock = {
+        location: loc,
+        history: { pushState() {}, replaceState() {} },
+        document: documentMock,
+        top: isIframe ? { name: 'parent' } : null,
+        self: null,
+        stop() {},
+        open() { return null; },
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent() { return true; },
+        requestAnimationFrame() { return 0; },
+        setTimeout(fn) {
+            const id = timerSeq++;
+            timers.add(id);
+            return id;
+        },
+        clearTimeout(id) { timers.delete(id); },
+        clearInterval(id) { timers.delete(id); },
+        fetch() { return Promise.resolve({ ok: true, status: 200, text: async () => '{}' }); },
+        URL,
+        onerror: null,
+    };
+    windowMock.self = windowMock;
+    if (!isIframe) windowMock.top = windowMock;
+
+    const sandbox = {
+        window: windowMock,
+        self: windowMock,
+        top: windowMock.top,
+        location: loc,
+        history: windowMock.history,
+        document: documentMock,
+        navigator: { userAgent: 'Mozilla/5.0 CI-Runner', language: 'zh-CN', maxTouchPoints: 0 },
+        console: { log() {}, info() {}, debug() {}, warn() {}, error() {}, trace() {} },
+        performance: { mark() {}, measure() {}, getEntriesByType() { return []; }, getEntriesByName() { return []; }, now() { return Date.now(); } },
+        setTimeout: windowMock.setTimeout,
+        clearTimeout: windowMock.clearTimeout,
+        setInterval: windowMock.setTimeout,
+        clearInterval: windowMock.clearInterval,
+        requestAnimationFrame: windowMock.requestAnimationFrame,
+        Event: class MockEvent { constructor(type) { this.type = type; } },
+        HTMLElement: class MockHTMLElement {},
+        MutationObserver: class MockMutationObserver { observe() {} disconnect() {} takeRecords() { return []; } },
+        XMLHttpRequest: class MockXHR { open() {} send() {} setRequestHeader() {} },
+        CSSStyleSheet: class MockCSSStyleSheet { replaceSync() {} },
+        customElements: { get() { return undefined; }, define() {} },
+        localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+        GM_info: { script: { version: '6.3.4' } },
+        GM_getValue: () => '',
+        GM_setValue: () => {},
+        GM_deleteValue: () => {},
+        GM_setClipboard: () => {},
+        GM_addValueChangeListener: () => 1,
+        GM_removeValueChangeListener: () => {},
+        GM_xmlhttpRequest: () => {},
+    };
+    sandbox.window.HTMLElement = sandbox.HTMLElement;
+    sandbox.window.localStorage = sandbox.localStorage;
+    sandbox.unsafeWindow = windowMock;
+
+    return { sandbox, cleanup: () => timers.clear() };
+}
+
+runStep('VM 无头沙箱启动与三大守卫烟雾测试', () => {
+    const code = fs.readFileSync(path.join(ROOT_DIR, 'dist/userscript/x-flow.user.js'), 'utf8');
+
+    // Case A: iframe 守卫必须主动中止而不污染宿主
+    {
+        const { sandbox, cleanup } = createSandboxContext({ isIframe: true });
+        try {
+            vm.createContext(sandbox);
+            let threwExpected = false;
+            try {
+                vm.runInContext(code, sandbox);
+            } catch (err) {
+                if (String(err?.message).includes('abort in iframe')) {
+                    threwExpected = true;
+                } else {
+                    throw err;
+                }
+            }
+            if (!threwExpected) throw new Error('iframe 守卫未按预期触发中止！');
+        } finally {
+            cleanup();
+        }
+    }
+
+    // Case B: Cloudflare 验证页必须跳过接管
+    {
+        const { sandbox, cleanup } = createSandboxContext({ title: 'Just a moment...' });
+        try {
+            vm.createContext(sandbox);
+            let threwExpected = false;
+            try {
+                vm.runInContext(code, sandbox);
+            } catch (err) {
+                if (String(err?.message).includes('Cloudflare challenge')) {
+                    threwExpected = true;
+                } else {
+                    throw err;
+                }
+            }
+            if (!threwExpected) throw new Error('Cloudflare 验证页守卫未按预期中止接管！');
+        } finally {
+            cleanup();
+        }
+    }
+
+    // Case C: 正常顶层窗口冷启动必须无未捕获异常完成执行
+    {
+        const { sandbox, cleanup } = createSandboxContext({ isIframe: false, title: 'Truvaze', hostname: 'truvaze.com' });
+        try {
+            vm.createContext(sandbox);
+            vm.runInContext(code, sandbox);
+            if (!sandbox.window.__XFLOW_INIT__) {
+                throw new Error('顶层窗口冷启动未设置 __XFLOW_INIT__ 标记！');
+            }
+        } finally {
+            cleanup();
+        }
+    }
+});
+
+console.log('\n====================================================');
+console.log('🎉 所有 CI 检查项 100% 通过！');
+console.log('====================================================');
+process.exit(0);

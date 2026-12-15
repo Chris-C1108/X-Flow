@@ -5,8 +5,9 @@ import { AdapterManager } from '../api/adapters/AdapterManager';
 import { formatCount, escapeHtml } from '../utils/Format';
 import { log } from '../utils/Logger';
 import { t, tLabel, setLang, LangCode } from '../utils/i18n';
-import { loadGM, saveGM, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
+import { loadGM, saveGM, subscribeStorage, STORAGE_KEYS, BookmarkItem } from '../engine/Storage';
 import { showConfirmModal } from '../utils/Dom';
+import { copyToClipboard } from '../utils/Clipboard';
 
 function escapeCSSUrl(url: string) {
     return url.replace(/["'\\]/g, '\\$&');
@@ -38,6 +39,18 @@ export class Layout {
     constructor() {
         this.pool = new PoolManager();
         this.player = new TikTokMode(this.pool);
+        // ── 跨标签页响应式同步：远端更新收藏或已下载时，若当前在收藏视图则刷新 ──
+        subscribeStorage(STORAGE_KEYS.BOOKMARKS_V2, (_newList, _oldList, remote) => {
+            if (remote && this.isBookmarksView) {
+                this.loadBookmarksData();
+            }
+        });
+        subscribeStorage(STORAGE_KEYS.DOWNLOADED, (_newDownloaded, _oldDownloaded, remote) => {
+            if (remote && this.isBookmarksView) {
+                this.loadBookmarksData();
+            }
+        });
+
     }
 
     public init(root: HTMLElement) {
@@ -613,7 +626,10 @@ export class Layout {
 
                 const linksText = links.join('\n');
                 try {
-                    await navigator.clipboard.writeText(linksText);
+                    const copied = await copyToClipboard(linksText);
+                    if (!copied) {
+                        throw new Error('Clipboard copy failed');
+                    }
                     
                     const originalText = copyBtn.textContent;
                     copyBtn.textContent = t('copied');

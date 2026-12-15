@@ -36,23 +36,36 @@ const earlyBootstrapBanner = `;(() => {
 })();`;
 
 
-function stripCommentsPlugin() {
+const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
+const isPrerelease = String(pkg.version).includes('-');
+const targetBranch = process.env.BUILD_TARGET_BRANCH || (isPrerelease ? 'dev' : 'master');
+
+function postBuildUserscriptPlugin() {
   return {
-    name: 'strip-userscript-comments',
+    name: 'post-build-userscript',
     closeBundle() {
       const filePath = path.resolve(__dirname, 'dist/userscript/x-flow.user.js');
+      const metaPath = path.resolve(__dirname, 'dist/userscript/x-flow.meta.js');
       if (!fs.existsSync(filePath)) return;
       const fileContent = fs.readFileSync(filePath, 'utf-8');
       const headerMatch = fileContent.match(/^([\s\S]*?\/\/ ==\/UserScript==\r?\n?)/);
-      const header = headerMatch ? headerMatch[1] : '';
+      const header = headerMatch ? headerMatch[1].trimEnd() : '';
       const body = headerMatch ? fileContent.slice(headerMatch[0].length) : fileContent;
-      const stripped = transformSync(body, {
+      let stripped = transformSync(body, {
         legalComments: 'none',
         minifyWhitespace: false,
         minifyIdentifiers: false,
         minifySyntax: false,
       }).code;
-      fs.writeFileSync(filePath, header + '\n' + stripped.trimStart() + '\n', 'utf-8');
+      // 防御严格模式缺分号触发 ASI 崩溃 ("use strict"(function...)
+      stripped = stripped
+        .replace(/"use strict"\(function/g, '"use strict";\n(function')
+        .replace(/'use strict'\(function/g, "'use strict';\n(function");
+
+      if (header) {
+        fs.writeFileSync(metaPath, header + '\n', 'utf-8');
+      }
+      fs.writeFileSync(filePath, (header ? header + '\n\n' : '') + stripped.trimStart() + '\n', 'utf-8');
     }
   };
 }
@@ -80,6 +93,9 @@ export default defineConfig(({ command }) => ({
           'en': 'X-Flow: TikTok Mode Media Ranking',
         },
         namespace: 'xflow.loadingi.local',
+        version: pkg.version,
+        downloadURL: `https://raw.githubusercontent.com/Chris-C1108/X-Flow/${targetBranch}/dist/userscript/x-flow.user.js`,
+        updateURL: `https://raw.githubusercontent.com/Chris-C1108/X-Flow/${targetBranch}/dist/userscript/x-flow.meta.js`,
         description: {
           '': 'TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽',
           'zh-CN': 'TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽',
@@ -127,11 +143,20 @@ export default defineConfig(({ command }) => ({
           'twihub.net',
           '*'
         ],
-        grant: ['GM_xmlhttpRequest', 'GM_setValue', 'GM_getValue', 'GM_openInTab'],
+        grant: [
+          'GM_xmlhttpRequest',
+          'GM_setValue',
+          'GM_getValue',
+          'GM_deleteValue',
+          'GM_setClipboard',
+          'GM_openInTab',
+          'GM_addValueChangeListener',
+          'GM_removeValueChangeListener',
+        ],
         "run-at": 'document-start',
         noframes: true,
       },
     }),
-    stripCommentsPlugin(),
+    postBuildUserscriptPlugin(),
   ],
 }));

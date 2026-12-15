@@ -31,7 +31,7 @@ export interface FilterOption {
 export interface FilterGroup {
     id: string; // e.g. "range" | "sort" | "category" | "duration" | "tag"
     title: string;
-    type: 'range' | 'sort' | 'category' | 'tag';
+    type: 'range' | 'sort' | 'category' | 'duration' | 'tag';
     options: FilterOption[];
 }
 
