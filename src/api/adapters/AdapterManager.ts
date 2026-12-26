@@ -11,6 +11,7 @@ import { TwivideoAdapter } from './TwivideoAdapter';
 import { TwidougaAdapter } from './TwidougaAdapter';
 import { JavtwiAdapter } from './JavtwiAdapter';
 import { UraakaTimesAdapter } from './UraakaTimesAdapter';
+import { TwiXiveAdapter } from './TwiXiveAdapter';
 
 export class AdapterManager {
     private static instance: AdapterManager;
@@ -30,7 +31,8 @@ export class AdapterManager {
             new TwivideoAdapter(),
             new TwidougaAdapter(),
             new JavtwiAdapter(),
-            new UraakaTimesAdapter()
+            new UraakaTimesAdapter(),
+            new TwiXiveAdapter()
         ];
         
         // Detect active adapter

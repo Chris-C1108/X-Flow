@@ -137,7 +137,9 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         tagLoli: '少女萝莉',
         tagShaved: '光滑白虎',
         tagBeautiful: '美少女',
-        tagSelfie: '真实自拍'
+        tagSelfie: '真实自拍',
+        regionJp: '日本区',
+        regionGlobal: '国际区'
     },
     'zh-TW': {
         brand: 'X-Flow',
@@ -273,7 +275,9 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         tagLoli: '少女蘿莉',
         tagShaved: '光滑白虎',
         tagBeautiful: '美少女',
-        tagSelfie: '真實自拍'
+        tagSelfie: '真實自拍',
+        regionJp: '日本區',
+        regionGlobal: '國際區'
     },
     'ja': {
         brand: 'X-Flow',
@@ -409,7 +413,9 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         tagLoli: 'ロリ',
         tagShaved: 'パイパン',
         tagBeautiful: '美少女',
-        tagSelfie: '自撮り'
+        tagSelfie: '自撮り',
+        regionJp: '日本',
+        regionGlobal: '海外'
     },
     'ko': {
         brand: 'X-Flow',
@@ -545,7 +551,9 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         tagLoli: '로리',
         tagShaved: '제모',
         tagBeautiful: '미소녀',
-        tagSelfie: '셀카'
+        tagSelfie: '셀카',
+        regionJp: '일본',
+        regionGlobal: '글로벌'
     },
     'en': {
         brand: 'X-Flow',
@@ -681,7 +689,9 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         tagLoli: 'Loli',
         tagShaved: 'Shaved',
         tagBeautiful: 'Beautiful',
-        tagSelfie: 'Selfie'
+        tagSelfie: 'Selfie',
+        regionJp: 'Japan',
+        regionGlobal: 'Global'
     },
     'vi': {
         brand: 'X-Flow',
@@ -817,7 +827,9 @@ export const TRANSLATIONS: Record<LangCode, Record<string, string>> = {
         tagLoli: 'Loli',
         tagShaved: 'Cạo Sạch',
         tagBeautiful: 'Gái Xinh',
-        tagSelfie: 'Tự Chụp'
+        tagSelfie: 'Tự Chụp',
+        regionJp: 'Nhật Bản',
+        regionGlobal: 'Quốc Tế'
     }
 };
 
@@ -915,6 +927,8 @@ export const LABEL_KEY_MAP: Record<string, string> = {
     '光滑白虎': 'tagShaved',
     '美少女': 'tagBeautiful',
     '真实自拍': 'tagSelfie',
+    '日本区': 'regionJp',
+    '国际区': 'regionGlobal',
 };
 
 let currentLang: LangCode = 'en';

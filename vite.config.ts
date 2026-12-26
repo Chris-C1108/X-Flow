@@ -141,7 +141,9 @@ export default defineConfig(({ command }) => ({
           '*://xhotvideo.com/*',
           '*://*.xhotvideo.com/*',
           '*://uraaka-times.com/*',
-          '*://*.uraaka-times.com/*'
+          '*://*.uraaka-times.com/*',
+          '*://twixive.net/*',
+          '*://*.twixive.net/*'
         ],
         connect: [
           'pektino.com',
@@ -152,6 +154,9 @@ export default defineConfig(({ command }) => ({
           'twitter-ero-video-ranking.com',
           'twihub.net',
           'twihub.link',
+          'twixive.net',
+          'data.twixive.net',
+          'api.twixive.net',
           'raw.githubusercontent.com',
           '*'
         ],

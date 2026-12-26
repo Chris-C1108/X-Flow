@@ -4,7 +4,7 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.6-beta.005
+// @version            6.3.6-beta.006
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
@@ -45,6 +45,8 @@
 // @match              *://*.xhotvideo.com/*
 // @match              *://uraaka-times.com/*
 // @match              *://*.uraaka-times.com/*
+// @match              *://twixive.net/*
+// @match              *://*.twixive.net/*
 // @connect            pektino.com
 // @connect            x-ero-anime.com
 // @connect            video.twimg.com
@@ -53,6 +55,9 @@
 // @connect            twitter-ero-video-ranking.com
 // @connect            twihub.net
 // @connect            twihub.link
+// @connect            twixive.net
+// @connect            data.twixive.net
+// @connect            api.twixive.net
 // @connect            raw.githubusercontent.com
 // @connect            *
 // @grant              GM.openInTab
@@ -354,6 +359,12 @@
       url: "https://uraaka-times.com",
       domains: ["uraaka-times.com"],
       legacyBookmarkKeys: ["uraakatimes"]
+    },
+    {
+      key: "twixive",
+      name: "TwiXive",
+      url: "https://twixive.net/ranking/24h",
+      domains: ["twixive.net"]
     }
   ];
   function matchesSiteDefinition(site, hostname) {
@@ -2793,6 +2804,276 @@
     pv: "popular"
   };
   let UraakaTimesAdapter = _UraakaTimesAdapter;
+  const _TwiXiveAdapter = class _TwiXiveAdapter2 {
+    constructor() {
+      this.id = "twixive";
+      this.name = "TwiXive (Next.js CDN JSON & API)";
+      this.capabilities = {
+        authorVideos: true
+      };
+      this.rankingCache =  new Map();
+    }
+    matches(hostname) {
+      return hostname.includes("twixive.net");
+    }
+    getSiteKey() {
+      return "twixive";
+    }
+    getFilterGroups(_isAnime) {
+      return [
+        {
+          id: "range",
+          title: "\u6392\u884C\u8303\u56F4",
+          type: "range",
+          options: [
+            { id: "24h", label: "24\u5C0F\u65F6\u699C", en: "24 Hours" },
+            { id: "3days", label: "3\u5929\u699C", en: "3 Days" },
+            { id: "7days", label: "7\u5929\u699C", en: "7 Days" },
+            { id: "trend", label: "\u70ED\u95E8\u8D8B\u52BF", en: "Trending" },
+            { id: "new", label: "\u6700\u65B0\u89C6\u9891", en: "Latest" }
+          ]
+        },
+        {
+          id: "category",
+          title: "\u5730\u533A Region",
+          type: "category",
+          options: [
+            { id: "JP", label: "\u65E5\u672C\u533A", en: "Japan" },
+            { id: "OTHER", label: "\u56FD\u9645\u533A", en: "Global" }
+          ]
+        }
+      ];
+    }
+    parseJsonBody(data, text) {
+      if (data && typeof data === "object") {
+        return data;
+      }
+      if (typeof text === "string" && text.trim()) {
+        try {
+          return JSON.parse(text);
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+    setCache(key, items) {
+      if (this.rankingCache.has(key)) {
+        this.rankingCache.delete(key);
+      } else if (this.rankingCache.size >= _TwiXiveAdapter2.MAX_CACHE_KEYS) {
+        const oldest = this.rankingCache.keys().next().value;
+        if (oldest !== void 0) {
+          this.rankingCache.delete(oldest);
+        }
+      }
+      this.rankingCache.set(key, {
+        items,
+        expiresAt: Date.now() + _TwiXiveAdapter2.CACHE_TTL_MS
+      });
+    }
+    mapVideoEntry(video, metrics, fallbackAuthor, fallbackId = "") {
+      if (!video) return null;
+      const normVideo = normalizeVideoUrl(video.url);
+      if (!normVideo || normVideo.includes("/cdn-cgi/") || normVideo.includes("__cf_chl")) {
+        return null;
+      }
+      const normThumb = normalizeVideoUrl(video.thumbnail);
+      const author = video.author || fallbackAuthor;
+      const username = (author?.username || "").replace(/^@/, "").trim() || "unknown";
+      const authorDisplayName = author?.name?.trim() || void 0;
+      const authorAvatar = normalizeVideoUrl(author?.avatar) || void 0;
+      const authorId = author?.id ? String(author.id) : video.authorId ? String(video.authorId) : void 0;
+      const postId = String(video.postId || "").trim();
+      const rawId = String(video.id || postId || fallbackId).trim();
+      const canonicalId = getCanonicalVideoId({ id: rawId, url: normVideo });
+      const w = Number(video.width || 0);
+      const h = Number(video.height || 0);
+      const aspectRatio = w > 0 && h > 0 ? w / h : void 0;
+      const favorite = Math.round(Number(metrics?.archives || 0));
+      const pv = Math.round(Number(metrics?.downloads || 0));
+      const title = authorDisplayName ? `${authorDisplayName} (@${username})` : username !== "unknown" ? `@${username}` : `TwiXive #${rawId}`;
+      const originalUrl = postId && /^\d+$/.test(postId) ? username !== "unknown" ? `https://x.com/${username}/status/${postId}` : `https://x.com/i/status/${postId}` : `https://twixive.net/video/${encodeURIComponent(rawId)}`;
+      return {
+        id: canonicalId,
+        url_cd: rawId,
+        thumbnail: normThumb,
+        title,
+        tweet_account: username,
+        authorDisplayName,
+        authorAvatar,
+        authorId,
+        favorite,
+        pv,
+        duration: 0,
+        url: normVideo,
+        publishedAt: video.createdAt || void 0,
+        aspectRatio,
+        isDetailsLoaded: true,
+        originalUrl
+      };
+    }
+    slicePage(items, offset, limit) {
+      const posts = items.slice(offset, offset + limit);
+      const nextOffset = offset + limit;
+      const hasMore = nextOffset < items.length;
+      return {
+        posts,
+        nextCursor: hasMore ? String(nextOffset) : "",
+        hasMore
+      };
+    }
+    async fetchList(params, _isAnime) {
+      const runtime = getRuntimeAdapter();
+      const origin = typeof window !== "undefined" && window.location?.origin || runtime.env.apiBase || "https://twixive.net";
+      const mode = _TwiXiveAdapter2.RANGE_MAP[params.range || "24h"] ?? "24h";
+      const spec = _TwiXiveAdapter2.MODE_SPECS[mode] || _TwiXiveAdapter2.MODE_SPECS["24h"];
+      const region = params.category === "OTHER" ? "OTHER" : "JP";
+      const offset = Math.max(0, parseInt(params.cursor || "0", 10) || 0);
+      const limit = Math.max(1, params.per_page || 50);
+      const cacheKey = `${region}:${mode}`;
+      const cached = this.rankingCache.get(cacheKey);
+      if (cached && Date.now() < cached.expiresAt) {
+        return this.slicePage(cached.items, offset, limit);
+      }
+      const cdnPath = region === "OTHER" ? `other/${spec.file}` : spec.file;
+      const cdnUrl = `${_TwiXiveAdapter2.CDN_BASE}/ranking/${cdnPath}`;
+      try {
+        const cdnRes = await requestWithRetry(
+          () => runtime.http.request({
+            method: "GET",
+            url: cdnUrl,
+            headers: { Accept: "application/json" },
+            responseType: "json",
+            timeoutMs: 1e4
+          }),
+          { maxRetries: 2, baseDelayMs: 450 }
+        );
+        if (cdnRes.status >= 200 && cdnRes.status < 300) {
+          const payload = this.parseJsonBody(cdnRes.data, cdnRes.text);
+          if (payload && Array.isArray(payload.items)) {
+            const mapped = [];
+            payload.items.forEach((entry, idx) => {
+              const item = this.mapVideoEntry(entry?.video, entry?.metrics, void 0, `${mode}_${idx}`);
+              if (item) mapped.push(item);
+            });
+            this.setCache(cacheKey, mapped);
+            return this.slicePage(mapped, offset, limit);
+          }
+        }
+      } catch {
+      }
+      const q = new URLSearchParams({
+        kind: spec.kind,
+        region,
+        limit: String(limit),
+        offset: String(offset)
+      });
+      if (spec.days !== void 0) {
+        q.set("days", String(spec.days));
+      }
+      const apiRes = await requestWithRetry(
+        () => runtime.http.request({
+          method: "GET",
+          url: `${origin}/api/rankings/video?${q.toString()}`,
+          headers: {
+            Accept: "application/json",
+            Referer: `${origin}/ranking/24h`
+          },
+          responseType: "json",
+          timeoutMs: 1e4,
+          preferGm: true
+        }),
+        { maxRetries: 2, baseDelayMs: 450 }
+      );
+      if (apiRes.status >= 200 && apiRes.status < 300) {
+        const payload = this.parseJsonBody(apiRes.data, apiRes.text);
+        const rawItems = Array.isArray(payload?.items) ? payload.items : [];
+        const posts = [];
+        rawItems.forEach((entry, idx) => {
+          const item = this.mapVideoEntry(entry?.video, entry?.metrics, void 0, `${mode}_${offset + idx}`);
+          if (item) posts.push(item);
+        });
+        const hasMore = posts.length >= limit;
+        return {
+          posts,
+          nextCursor: hasMore ? String(offset + posts.length) : "",
+          hasMore
+        };
+      }
+      throw new Error(`TwiXive API Error: ${apiRes.status}`);
+    }
+    async fetchAuthorVideos(username, cursor) {
+      const cleanUser = (username || "").replace(/^@/, "").trim();
+      if (!cleanUser || cleanUser === "unknown" || cleanUser === "loading") {
+        return { posts: [], nextCursor: "", hasMore: false };
+      }
+      const runtime = getRuntimeAdapter();
+      const origin = typeof window !== "undefined" && window.location?.origin || runtime.env.apiBase || "https://twixive.net";
+      const q = new URLSearchParams({ limit: "20" });
+      if (cursor) {
+        q.set("cursor", cursor);
+      }
+      try {
+        const res = await requestWithRetry(
+          () => runtime.http.request({
+            method: "GET",
+            url: `${origin}/api/users/${encodeURIComponent(cleanUser)}/videos?${q.toString()}`,
+            headers: {
+              Accept: "application/json",
+              Referer: `${origin}/user/${encodeURIComponent(cleanUser)}`
+            },
+            responseType: "json",
+            timeoutMs: 1e4,
+            preferGm: true
+          }),
+          { maxRetries: 1, baseDelayMs: 450 }
+        );
+        if (res.status >= 200 && res.status < 300) {
+          const payload = this.parseJsonBody(res.data, res.text);
+          const rawVideos = Array.isArray(payload?.videos) ? payload.videos : [];
+          const posts = [];
+          rawVideos.forEach((video, idx) => {
+            const item = this.mapVideoEntry(video, void 0, payload?.user, `${cleanUser}_${idx}`);
+            if (item) posts.push(item);
+          });
+          const nextCursor = payload?.pageInfo?.hasNextPage && payload?.pageInfo?.nextCursor ? String(payload.pageInfo.nextCursor) : "";
+          return {
+            posts,
+            nextCursor,
+            hasMore: Boolean(nextCursor)
+          };
+        }
+      } catch {
+      }
+      return { posts: [], nextCursor: "", hasMore: false };
+    }
+  };
+  _TwiXiveAdapter.CDN_BASE = "https://data.twixive.net";
+  _TwiXiveAdapter.CACHE_TTL_MS = 5 * 6e4;
+  _TwiXiveAdapter.MAX_CACHE_KEYS = 10;
+  _TwiXiveAdapter.RANGE_MAP = {
+    daily: "24h",
+    "24h": "24h",
+    "3days": "3days",
+    "3d": "3days",
+    weekly: "7days",
+    "7days": "7days",
+    "7d": "7days",
+    monthly: "7days",
+    all: "7days",
+    trend: "trend",
+    trending: "trend",
+    new: "new",
+    recent: "new"
+  };
+  _TwiXiveAdapter.MODE_SPECS = {
+    "24h": { file: "day-1.json", kind: "day", days: 1 },
+    "3days": { file: "day-3.json", kind: "day", days: 3 },
+    "7days": { file: "day-7.json", kind: "day", days: 7 },
+    trend: { file: "trend.json", kind: "trend" },
+    new: { file: "new.json", kind: "new" }
+  };
+  let TwiXiveAdapter = _TwiXiveAdapter;
   class AdapterManager {
     constructor() {
       this.adapters = [];
@@ -2807,7 +3088,8 @@
         new TwivideoAdapter(),
         new TwidougaAdapter(),
         new JavtwiAdapter(),
-        new UraakaTimesAdapter()
+        new UraakaTimesAdapter(),
+        new TwiXiveAdapter()
       ];
       const hostname = window.location.hostname;
       const matched = this.adapters.find((adapter) => adapter.matches(hostname));
@@ -3697,7 +3979,9 @@
       tagLoli: "\u5C11\u5973\u841D\u8389",
       tagShaved: "\u5149\u6ED1\u767D\u864E",
       tagBeautiful: "\u7F8E\u5C11\u5973",
-      tagSelfie: "\u771F\u5B9E\u81EA\u62CD"
+      tagSelfie: "\u771F\u5B9E\u81EA\u62CD",
+      regionJp: "\u65E5\u672C\u533A",
+      regionGlobal: "\u56FD\u9645\u533A"
     },
     "zh-TW": {
       brand: "X-Flow",
@@ -3829,7 +4113,9 @@
       tagLoli: "\u5C11\u5973\u863F\u8389",
       tagShaved: "\u5149\u6ED1\u767D\u864E",
       tagBeautiful: "\u7F8E\u5C11\u5973",
-      tagSelfie: "\u771F\u5BE6\u81EA\u62CD"
+      tagSelfie: "\u771F\u5BE6\u81EA\u62CD",
+      regionJp: "\u65E5\u672C\u5340",
+      regionGlobal: "\u570B\u969B\u5340"
     },
     "ja": {
       brand: "X-Flow",
@@ -3961,7 +4247,9 @@
       tagLoli: "\u30ED\u30EA",
       tagShaved: "\u30D1\u30A4\u30D1\u30F3",
       tagBeautiful: "\u7F8E\u5C11\u5973",
-      tagSelfie: "\u81EA\u64AE\u308A"
+      tagSelfie: "\u81EA\u64AE\u308A",
+      regionJp: "\u65E5\u672C",
+      regionGlobal: "\u6D77\u5916"
     },
     "ko": {
       brand: "X-Flow",
@@ -4093,7 +4381,9 @@
       tagLoli: "\uB85C\uB9AC",
       tagShaved: "\uC81C\uBAA8",
       tagBeautiful: "\uBBF8\uC18C\uB140",
-      tagSelfie: "\uC140\uCE74"
+      tagSelfie: "\uC140\uCE74",
+      regionJp: "\uC77C\uBCF8",
+      regionGlobal: "\uAE00\uB85C\uBC8C"
     },
     "en": {
       brand: "X-Flow",
@@ -4225,7 +4515,9 @@
       tagLoli: "Loli",
       tagShaved: "Shaved",
       tagBeautiful: "Beautiful",
-      tagSelfie: "Selfie"
+      tagSelfie: "Selfie",
+      regionJp: "Japan",
+      regionGlobal: "Global"
     },
     "vi": {
       brand: "X-Flow",
@@ -4357,7 +4649,9 @@
       tagLoli: "Loli",
       tagShaved: "C\u1EA1o S\u1EA1ch",
       tagBeautiful: "G\xE1i Xinh",
-      tagSelfie: "T\u1EF1 Ch\u1EE5p"
+      tagSelfie: "T\u1EF1 Ch\u1EE5p",
+      regionJp: "Nh\u1EADt B\u1EA3n",
+      regionGlobal: "Qu\u1ED1c T\u1EBF"
     }
   };
   const LANG_NAMES = {
@@ -4452,7 +4746,9 @@
     "\u5C11\u5973\u841D\u8389": "tagLoli",
     "\u5149\u6ED1\u767D\u864E": "tagShaved",
     "\u7F8E\u5C11\u5973": "tagBeautiful",
-    "\u771F\u5B9E\u81EA\u62CD": "tagSelfie"
+    "\u771F\u5B9E\u81EA\u62CD": "tagSelfie",
+    "\u65E5\u672C\u533A": "regionJp",
+    "\u56FD\u9645\u533A": "regionGlobal"
   };
   let currentLang = "en";
   function initI18n() {
@@ -4561,7 +4857,7 @@
     if (value >= 1e4) return (value / 1e4).toFixed(1).replace(/\.0$/, "") + wanUnit;
     return String(value);
   }
-  const SCRIPT_VERSION = "6.3.6-beta.005";
+  const SCRIPT_VERSION = "6.3.6-beta.006";
   function getScriptVersion() {
     try {
       if (typeof GM_info !== "undefined" && GM_info?.script?.version) {

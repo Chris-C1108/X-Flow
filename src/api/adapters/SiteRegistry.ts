@@ -88,6 +88,12 @@ export const SITE_REGISTRY: readonly SiteDefinition[] = [
         domains: ['uraaka-times.com'],
         legacyBookmarkKeys: ['uraakatimes'],
     },
+    {
+        key: 'twixive',
+        name: 'TwiXive',
+        url: 'https://twixive.net/ranking/24h',
+        domains: ['twixive.net'],
+    },
 ];
 
 export function matchesSiteDefinition(site: SiteDefinition, hostname: string): boolean {

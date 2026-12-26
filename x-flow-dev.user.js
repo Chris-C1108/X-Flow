@@ -36,6 +36,8 @@
 // @match        *://*.xhotvideo.com/*
 // @match        *://uraaka-times.com/*
 // @match        *://*.uraaka-times.com/*
+// @match        *://twixive.net/*
+// @match        *://*.twixive.net/*
 // @connect      pektino.com
 // @connect      x-ero-anime.com
 // @connect      video.twimg.com
@@ -44,6 +46,9 @@
 // @connect      twitter-ero-video-ranking.com
 // @connect      twihub.net
 // @connect      twihub.link
+// @connect      twixive.net
+// @connect      data.twixive.net
+// @connect      api.twixive.net
 // @connect      *
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue

@@ -337,6 +337,7 @@ export { MonsnodeAdapter } from './src/api/adapters/MonsnodeAdapter.ts';
 export { XHotVideoAdapter } from './src/api/adapters/XHotVideoAdapter.ts';
 export { PektinoAdapter } from './src/api/adapters/PektinoAdapter.ts';
 export { TwiHubAdapter } from './src/api/adapters/TwiHubAdapter.ts';
+export { TwiXiveAdapter } from './src/api/adapters/TwiXiveAdapter.ts';
 `;
 
 const built = await build({
@@ -1401,6 +1402,204 @@ function createTestEnv(origin, handler) {
     assert.equal(await twihub.resolveVideoUrl('https://twihub.link/cdn-cgi/content?id=trap'), '');
 }
 
+// ── 11b. TwiXiveAdapter tests (CDN JSON + cache slicing + API/author fallback) ──
+{
+    let failCdn = false;
+    const { requests } = createTestEnv('https://twixive.net', async (opts) => {
+        if (opts.url === 'https://data.twixive.net/ranking/day-1.json') {
+            if (failCdn) return { status: 500, text: 'CDN error', data: null };
+            return {
+                status: 200,
+                text: '',
+                data: {
+                    kind: 'day',
+                    items: [
+                        {
+                            video: {
+                                id: '2135746819787526144',
+                                postId: '2135746924582170804',
+                                url: 'https://video.twimg.com/amplify_video/2135746819787526144/vid/avc1/720x1280/UkDxWDBNE_Gv9_oy.mp4?tag=29',
+                                thumbnail: 'https://pbs.twimg.com/amplify_video_thumb/2135746819787526144/img/Se-u-zmeETljCmuX.jpg',
+                                width: 720,
+                                height: 1280,
+                                createdAt: '2026-12-25 15:11:37',
+                                author: {
+                                    id: '1964705362147438592',
+                                    username: 'fc45555519',
+                                    name: '7桁の魔法',
+                                    avatar: 'https://pbs.twimg.com/profile_images/1964710858204012544/_5FqDkgw_normal.jpg',
+                                },
+                            },
+                            metrics: { downloads: 380, archives: 131, score: 4351.9 },
+                        },
+                        {
+                            video: {
+                                id: '2000000000000000002',
+                                postId: '2000000000000000003',
+                                url: 'https://video.twimg.com/amplify_video/2000000000000000002/vid/avc1/1280x720/clip2.mp4',
+                                thumbnail: 'https://pbs.twimg.com/thumb2.jpg',
+                                width: 1280,
+                                height: 720,
+                                createdAt: '2026-12-26 01:00:00',
+                                author: { id: '2', username: 'user2', name: 'User Two' },
+                            },
+                            metrics: { downloads: 50, archives: 10 },
+                        },
+                        {
+                            video: {
+                                id: '2000000000000000004',
+                                url: 'https://video.twimg.com/amplify_video/2000000000000000004/vid/avc1/640x640/clip3.mp4',
+                                thumbnail: 'https://pbs.twimg.com/thumb3.jpg',
+                            },
+                        },
+                        {
+                            video: {
+                                id: 'trap-item',
+                                url: 'https://twixive.net/cdn-cgi/content?id=trap',
+                            },
+                        },
+                    ],
+                },
+            };
+        }
+        if (opts.url === 'https://data.twixive.net/ranking/other/trend.json') {
+            return {
+                status: 200,
+                text: '',
+                data: {
+                    kind: 'trend',
+                    items: [
+                        {
+                            video: {
+                                id: '3001',
+                                postId: '3002',
+                                url: 'https://video.twimg.com/amplify_video/3001/vid/avc1/720x1280/other.mp4',
+                                thumbnail: 'https://pbs.twimg.com/other.jpg',
+                                author: { username: 'global_user', name: 'Global' },
+                            },
+                            metrics: { downloads: 29, archives: 12 },
+                        },
+                    ],
+                },
+            };
+        }
+        if (opts.url.startsWith('https://twixive.net/api/rankings/video?')) {
+            assert.equal(opts.preferGm, true, 'TwiXive API fallback must set preferGm: true');
+            assert.equal(Boolean(opts.headers?.Referer?.includes('twixive.net')), true, 'TwiXive API fallback must send Referer');
+            return {
+                status: 200,
+                text: '',
+                data: {
+                    kind: 'day',
+                    items: [
+                        {
+                            video: {
+                                id: '4001',
+                                postId: '4002',
+                                url: 'https://video.twimg.com/amplify_video/4001/vid/avc1/720x1280/fb.mp4',
+                                thumbnail: 'https://pbs.twimg.com/fb.jpg',
+                                author: { username: 'fallback_user' },
+                            },
+                            metrics: { downloads: 7, archives: 3 },
+                        },
+                    ],
+                },
+            };
+        }
+        if (opts.url.startsWith('https://twixive.net/api/users/fc45555519/videos?')) {
+            assert.equal(opts.preferGm, true, 'TwiXive author videos must set preferGm: true');
+            assert.equal(Boolean(opts.headers?.Referer?.includes('/user/fc45555519')), true, 'TwiXive author videos must send Referer');
+            if (opts.url.includes('cursor=cur_2')) {
+                return {
+                    status: 200,
+                    text: '',
+                    data: {
+                        user: { id: '1964705362147438592', username: 'fc45555519', name: '7桁の魔法' },
+                        videos: [
+                            {
+                                id: '5002',
+                                postId: '5003',
+                                url: 'https://video.twimg.com/amplify_video/5002/vid/avc1/720x1280/a2.mp4',
+                                thumbnail: 'https://pbs.twimg.com/a2.jpg',
+                            },
+                        ],
+                        pageInfo: { hasNextPage: false, nextCursor: null },
+                    },
+                };
+            }
+            return {
+                status: 200,
+                text: '',
+                data: {
+                    user: { id: '1964705362147438592', username: 'fc45555519', name: '7桁の魔法' },
+                    videos: [
+                        {
+                            id: '5001',
+                            postId: '5000',
+                            url: 'https://video.twimg.com/amplify_video/5001/vid/avc1/720x1280/a1.mp4',
+                            thumbnail: 'https://pbs.twimg.com/a1.jpg',
+                        },
+                    ],
+                    pageInfo: { hasNextPage: true, nextCursor: 'cur_2' },
+                },
+            };
+        }
+        throw new Error(`Unexpected twixive URL: ${opts.url}`);
+    });
+
+    const adapter = new mod.TwiXiveAdapter();
+    assert.equal(adapter.matches('twixive.net'), true);
+    assert.equal(adapter.matches('www.twixive.net'), true);
+    assert.equal(adapter.getSiteKey(), 'twixive');
+    assert.equal(adapter.capabilities.authorVideos, true);
+    assert.equal(adapter.getFilterGroups(false).length, 2);
+
+    const page1 = await adapter.fetchList({ range: '24h', category: 'JP', per_page: 2 }, false);
+    assert.equal(page1.posts.length, 2);
+    assert.equal(page1.hasMore, true);
+    assert.equal(page1.nextCursor, '2');
+    assert.equal(page1.posts[0].tweet_account, 'fc45555519');
+    assert.equal(page1.posts[0].authorDisplayName, '7桁の魔法');
+    assert.equal(page1.posts[0].authorId, '1964705362147438592');
+    assert.equal(page1.posts[0].authorAvatar, 'https://pbs.twimg.com/profile_images/1964710858204012544/_5FqDkgw_normal.jpg');
+    assert.equal(page1.posts[0].favorite, 131);
+    assert.equal(page1.posts[0].pv, 380);
+    assert.equal(Math.abs((page1.posts[0].aspectRatio || 0) - 720 / 1280) < 0.001, true);
+    assert.equal(page1.posts[0].publishedAt, '2026-12-25 15:11:37');
+    assert.equal(page1.posts[0].originalUrl, 'https://x.com/fc45555519/status/2135746924582170804');
+    assert.equal(page1.posts[0].isDetailsLoaded, true);
+
+    const reqCountBeforePage2 = requests.length;
+    const page2 = await adapter.fetchList({ range: '24h', category: 'JP', cursor: page1.nextCursor, per_page: 2 }, false);
+    assert.equal(requests.length, reqCountBeforePage2, 'page 2 must slice cached CDN list with 0 extra HTTP requests');
+    assert.equal(page2.posts.length, 1, 'CF honeypot item must be skipped');
+    assert.equal(page2.hasMore, false);
+    assert.equal(page2.posts[0].originalUrl, 'https://twixive.net/video/2000000000000000004');
+
+    const globalTrend = await adapter.fetchList({ range: 'trend', category: 'OTHER', per_page: 10 }, false);
+    assert.equal(globalTrend.posts.length, 1);
+    assert.equal(globalTrend.posts[0].tweet_account, 'global_user');
+
+    // Fallback API when CDN fails (use uncached mode 'new' or fresh adapter instance)
+    const fallbackAdapter = new mod.TwiXiveAdapter();
+    failCdn = true;
+    const fbRes = await fallbackAdapter.fetchList({ range: '24h', category: 'JP', per_page: 10 }, false);
+    assert.equal(fbRes.posts.length, 1);
+    assert.equal(fbRes.posts[0].tweet_account, 'fallback_user');
+    assert.equal(fbRes.posts[0].favorite, 3);
+    assert.equal(fbRes.posts[0].pv, 7);
+
+    // Author feed + cursor pagination
+    const authP1 = await adapter.fetchAuthorVideos('fc45555519');
+    assert.equal(authP1.posts.length, 1);
+    assert.equal(authP1.hasMore, true);
+    assert.equal(authP1.nextCursor, 'cur_2');
+    assert.equal(authP1.posts[0].tweet_account, 'fc45555519');
+    const authP2 = await adapter.fetchAuthorVideos('fc45555519', authP1.nextCursor);
+    assert.equal(authP2.posts.length, 1);
+    assert.equal(authP2.hasMore, false);
+}
+
 // ── 12. PoolManager integration tests (extra params & loadDetails) ───────
 {
     mod.AdapterManager.instance = undefined;
@@ -1535,9 +1734,11 @@ function createTestEnv(origin, handler) {
         normalizeBookmarkSiteKey,
     } = mod.SiteRegistry;
 
-    assert.equal(SITE_REGISTRY.length, 12);
+    assert.equal(SITE_REGISTRY.length, 13);
     assert.equal(resolveSiteKey('truvaze.com'), 'pektino');
     assert.equal(resolveSiteKey('twihub.net'), 'twihub');
+    assert.equal(resolveSiteKey('twixive.net'), 'twixive');
+    assert.equal(resolveSiteByHostname('www.twixive.net')?.key, 'twixive');
     assert.equal(resolveSiteByHostname('www.twidouga.net')?.key, 'twidouga');
     assert.equal(resolveSiteKey('unknown.example'), 'pektino');
     assert.equal(normalizeBookmarkSiteKey('uraakatimes'), 'uraaka-times');
@@ -1571,4 +1772,4 @@ function createTestEnv(origin, handler) {
     }
 }
 
-console.log('   ✅ adapters.test.mjs passed (all 11 adapters + Helper + PoolManager + SiteRegistry + boundaries)');
+console.log('   ✅ adapters.test.mjs passed (all 12 adapters + Helper + PoolManager + SiteRegistry + boundaries)');

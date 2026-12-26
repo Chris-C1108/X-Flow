@@ -4,7 +4,7 @@
 // @name:zh-TW         Twitter排行榜：TikTok版
 // @name:en            X-Flow: TikTok Mode Media Ranking
 // @namespace          xflow.loadingi.local
-// @version            6.3.6-beta.005
+// @version            6.3.6-beta.006
 // @author             Chris_C
 // @description        TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
 // @description:zh-CN  TikTok风格上下滑动切换，PC/移动端双端适配，缩略图先行加载、进度指示、点赞、只看未读、循环播放、长按倍速、广告/弹窗/重定向屏蔽
@@ -45,6 +45,8 @@
 // @match              *://*.xhotvideo.com/*
 // @match              *://uraaka-times.com/*
 // @match              *://*.uraaka-times.com/*
+// @match              *://twixive.net/*
+// @match              *://*.twixive.net/*
 // @connect            pektino.com
 // @connect            x-ero-anime.com
 // @connect            video.twimg.com
@@ -53,6 +55,9 @@
 // @connect            twitter-ero-video-ranking.com
 // @connect            twihub.net
 // @connect            twihub.link
+// @connect            twixive.net
+// @connect            data.twixive.net
+// @connect            api.twixive.net
 // @connect            raw.githubusercontent.com
 // @connect            *
 // @grant              GM.openInTab
