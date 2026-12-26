@@ -260,18 +260,48 @@
 @media (prefers-reduced-motion: reduce) {
     #tm-tiktok-modal,
     #tm-tiktok-modal.active,
-    .tm-comment-panel,
-    .tm-comment-panel.active,
-    .tm-author-panel,
-    .tm-author-panel.active,
-    .mobile-dropdown,
-    .mobile-dropdown.open,
-    .site-switch-dropdown,
-    .site-switch-wrap.active .site-switch-dropdown,
     .filter-expand-panel {
         transition: opacity 0.15s ease-out;
         transform: none;
         animation: none;
+    }
+
+    .mobile-dropdown,
+    .mobile-dropdown.open {
+        transition: opacity 0.15s ease-out, visibility 0.15s ease-out;
+        transform: none;
+        animation: none;
+    }
+
+    .site-switch-dropdown,
+    .site-switch-wrap.active .site-switch-dropdown {
+        transition: opacity 0.15s ease-out;
+        transform: translateX(-50%);
+        animation: none;
+    }
+
+    .tm-comment-panel,
+    .tm-author-panel {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: none;
+        transition: opacity 0.15s ease-out, visibility 0.15s ease-out;
+        animation: none;
+    }
+
+    .tm-comment-panel.active,
+    .tm-author-panel.active {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: none;
+        transition: opacity 0.15s ease-out, visibility 0.15s ease-out;
+        animation: none;
+    }
+
+    .media-card {
+        opacity: 1;
     }
 
     .media-card,

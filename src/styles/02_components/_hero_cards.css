@@ -481,9 +481,8 @@
     aspect-ratio: 9/16;
     cursor: pointer;
     background: transparent;
-    opacity: 0;
-    transform: translateY(12px);
-    animation: cardRise 0.4s var(--ease-out) forwards;
+    opacity: 1;
+    animation: cardRise 0.4s var(--ease-out) backwards;
     transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
     border: none;
     -webkit-user-select: none;
