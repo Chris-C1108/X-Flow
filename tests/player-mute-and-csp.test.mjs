@@ -83,7 +83,12 @@ function getMergedDeclarations(css, selector) {
     assert.equal(mobileVolBtn.get('height'), '44px', 'mobile .tm-vol-btn height must be 44px');
 
     const mutedBtn = getMergedDeclarations(tiktokPlayerCss, '.tm-vol-btn.is-muted');
-    assert.equal(mutedBtn.get('color'), 'var(--primary-red)', '.tm-vol-btn.is-muted must highlight with var(--primary-red)');
+    assert.equal(mutedBtn.get('background-color'), '#ff3b30', '.tm-vol-btn.is-muted must use Miss_Player Apple red background #ff3b30');
+    assert.equal(mutedBtn.get('color'), '#ffffff', '.tm-vol-btn.is-muted must use pure white icon color #ffffff');
+    assert.match(mutedBtn.get('border-color') || '', /255,\s*59,\s*48/, '.tm-vol-btn.is-muted border-color must match red ring');
+
+    const mutedBtnSvg = getMergedDeclarations(tiktokPlayerCss, '.tm-vol-btn.is-muted svg');
+    assert.equal(mutedBtnSvg.get('stroke'), '#ffffff', '.tm-vol-btn.is-muted svg stroke must be #ffffff');
 
     const idleMutedWrap = getMergedDeclarations(tiktokPlayerCss, '#tm-tiktok-modal.tm-idle .tm-volume-wrap.is-muted');
     assert.equal(idleMutedWrap.get('pointer-events'), 'auto', 'muted volume wrap must stay interactive during idle');
@@ -204,6 +209,8 @@ function getMergedDeclarations(css, selector) {
     assert.equal(volBtn.classList.contains('is-muted'), true);
     assert.equal(volWrap.classList.contains('is-muted'), true);
     assert.equal(volBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(volIcon.innerHTML.includes('M11 5L6 9H2V15H6L11 19V5Z'), true, 'muted icon must use Miss_Player speaker path');
+    assert.equal(volIcon.innerHTML.includes('M23 9L17 15'), true, 'muted icon must use Miss_Player X path');
 
     // Simulate volume === 0 before unmuting via click -> must restore volume to 0.7
     volSliderWrap.dispatch('click', { clientX: 0, stopPropagation() {}, preventDefault() {} });
