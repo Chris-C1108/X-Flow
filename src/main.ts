@@ -86,12 +86,12 @@ if (window.self !== window.top) throw new Error('X-Flow: abort in iframe');
 try {
     const root = document.documentElement;
     if (root && !document.getElementById('xflow-preboot-veil-style')) {
-        root.style.background = '#0D0D12';
+        root.style.background = '#000';
         root.style.overflow = 'hidden';
 
         const veilStyle = document.createElement('style');
         veilStyle.id = 'xflow-preboot-veil-style';
-        veilStyle.textContent = 'html::before{content:"";position:fixed;inset:0;z-index:2147483647;background:#0D0D12;pointer-events:none;}';
+        veilStyle.textContent = 'html,body{background:#000!important;}html::before{content:"";position:fixed;inset:0;z-index:2147483647;background:#000;pointer-events:none;}';
         (document.head || root).appendChild(veilStyle);
     }
 } catch (_) {}
@@ -165,6 +165,7 @@ const _htmlContent = [
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">',
+    '<meta name="theme-color" content="#000000">',
     '<meta name="referrer" content="no-referrer">',
     // ── P0: CSP 防御 — 浏览器层面阻止第三方脚本和 iframe ──
     '<meta http-equiv="Content-Security-Policy" content="' +
@@ -181,7 +182,7 @@ const _htmlContent = [
     '">',
     '<title>X-Flow</title>',
     '<style id="xflow-boot-style">',
-        'body.xf-boot-body{margin:0;overflow:hidden;width:100dvw;height:100dvh;background:#0D0D12;}',
+        'html,body,body.xf-boot-body{margin:0;overflow:hidden;width:100dvw;height:100dvh;background:#000;}',
         '#xflow-app-root{width:100%;height:100%;background:var(--bg-base,#0D0D12);color:var(--text-100,#fff);overflow:hidden;position:relative;}',
         '#xflow-splash{position:fixed;inset:0;z-index:2147483647;background:linear-gradient(160deg,#0D0D12 0%,#131320 40%,#0D0D12 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#fff;transition:opacity 0.6s cubic-bezier(0.16,1,0.3,1),transform 0.6s cubic-bezier(0.16,1,0.3,1);will-change:opacity,transform;}',
         '.xf-splash-orb{position:absolute;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(130,80,255,0.15) 0%,transparent 70%);filter:blur(60px);pointer-events:none;animation:xf-glow 3s ease-in-out infinite alternate;}',
@@ -437,6 +438,14 @@ const _verifyAndRecover = () => {
     body?.appendChild(newRoot);
 
     const headTarget = document.head || document.documentElement;
+
+    // 重新注入 theme-color
+    if (headTarget && !document.querySelector('meta[name="theme-color"]')) {
+        const mt = document.createElement('meta');
+        mt.name = 'theme-color';
+        mt.content = '#000000';
+        headTarget.appendChild(mt);
+    }
 
     // 重新注入 meta referrer
     if (headTarget && !document.querySelector('meta[name="referrer"]')) {

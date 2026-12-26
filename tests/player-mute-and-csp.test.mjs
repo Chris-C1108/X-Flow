@@ -102,6 +102,15 @@ function getMergedDeclarations(css, selector) {
     for (const directive of mediaSrcMatches) {
         assert.match(directive, /\bhttps:/, `CSP directive must allow https: media sources (${directive})`);
     }
+
+    assert.match(mainTs, /<meta name="theme-color" content="#000000">/, 'src/main.ts must declare black theme-color meta');
+    assert.match(mainTs, /html,body,body\.xf-boot-body\{[^}]*background:#000;/, 'src/main.ts boot CSS must set html, body, body.xf-boot-body background to #000');
+
+    const coreCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/01_core.css'), 'utf8');
+    const bodyDecl = getMergedDeclarations(coreCss, 'body');
+    const bootBodyDecl = getMergedDeclarations(coreCss, 'body.xf-boot-body');
+    assert.equal(bodyDecl.get('background-color') || bodyDecl.get('background'), '#000', '01_core.css body background must be #000');
+    assert.equal(bootBodyDecl.get('background-color') || bootBodyDecl.get('background'), '#000', '01_core.css body.xf-boot-body background must be #000');
 }
 
 // 3. PlaybackControls mute toggle, volume restoration, aria-pressed, and .is-muted class sync
