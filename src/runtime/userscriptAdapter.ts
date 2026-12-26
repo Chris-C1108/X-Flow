@@ -5,7 +5,7 @@ const getOrigin = () => {
     if (typeof frozen === 'string' && frozen && frozen !== 'null' && !frozen.includes('about:blank')) return frozen;
     const current = window.location.origin;
     if (current && current !== 'null' && !current.includes('about:blank')) return current;
-    return 'https://twihub.net';
+    return 'https://twihub.link';
 };
 
 const parseStorageValue = <T>(raw: unknown, fallback: T): T => {
@@ -100,6 +100,10 @@ export const userscriptAdapter: RuntimeAdapter = {
     },
     http: {
         request<T = unknown>(options: HttpRequestOptions): Promise<HttpResponse<T>> {
+            if (options.preferGm && resolveGmXmlHttpRequest()) {
+                return gmRequest<T>(options);
+            }
+
             // Check if the request is same-origin
             const isSameOrigin = (() => {
                 try {
@@ -125,6 +129,15 @@ export const userscriptAdapter: RuntimeAdapter = {
                     fetchOpts.body = options.body;
                 }
 
+                const useAbort = Boolean(options.timeoutMs && options.timeoutMs > 0 && typeof AbortController !== 'undefined');
+                const controller = useAbort ? new AbortController() : null;
+                const timeoutId = controller
+                    ? setTimeout(() => controller.abort(), options.timeoutMs)
+                    : null;
+                if (controller) {
+                    fetchOpts.signal = controller.signal;
+                }
+
                 return Promise.resolve()
                     .then(() => fetchFn(options.url, fetchOpts))
                     .then(async (res) => {
@@ -145,8 +158,14 @@ export const userscriptAdapter: RuntimeAdapter = {
                         };
                     })
                     .catch((err) => {
+                        if (err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError') {
+                            throw new Error(`Request timeout after ${options.timeoutMs || 0}ms`);
+                        }
                         console.warn(`X-Flow: Native fetch failed, falling back to GM_xmlhttpRequest`, err);
                         return gmRequest<T>(options);
+                    })
+                    .finally(() => {
+                        if (timeoutId !== null) clearTimeout(timeoutId);
                     });
             }
 

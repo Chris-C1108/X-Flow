@@ -36,6 +36,7 @@ export class PoolManager {
     private activeRequestId: number = 0;
     private preloadInFlight = new Set<string>();
     private detailInFlight = new Map<string, Promise<UnifiedVideoItem>>();
+    private prefetchBackoffUntil = 0;
     private readonly runtime: RuntimeAdapter;
 
     // Current active query state
@@ -205,11 +206,19 @@ export class PoolManager {
         }
     }
 
+    public supportsLazyDetails(): boolean {
+        const adapter = AdapterManager.getInstance().getActiveAdapter();
+        return typeof adapter.fetchDetailHtml === 'function' && typeof adapter.parseDetailHtml === 'function';
+    }
+
     /**
      * 延迟加载视频详情（推特账号，标题，最终视频流地址）
      */
-    public async loadDetails(item: UnifiedVideoItem): Promise<UnifiedVideoItem> {
-        if (!item || (item.isDetailsLoaded && item.url)) return item;
+    public async loadDetails(item: UnifiedVideoItem, options?: { force?: boolean }): Promise<UnifiedVideoItem> {
+        const force = Boolean(options?.force);
+        if (!item) return item;
+        if (!force && item.isDetailsLoaded && item.url) return item;
+        if (force && !this.supportsLazyDetails()) return item;
 
         const lookupId = item.url_cd || item.id;
         const flightKey = `${this.getSiteKey()}:${lookupId}`;
@@ -267,6 +276,9 @@ export class PoolManager {
                 this.detailListeners.forEach(cb => cb(item));
                 log(`PoolManager: Loaded details for ${item.id} (resolved=${Boolean(item.url)})`);
             } catch (e) {
+                if (!item.url) {
+                    item.isDetailsLoaded = false;
+                }
                 log(`PoolManager: Failed to load details for ${item.id}`, e);
             } finally {
                 this.detailInFlight.delete(flightKey);
@@ -383,10 +395,11 @@ export class PoolManager {
     }
 
     /**
-     * 后台并行的视频预采集：从 currentIndex 起，预加载接下来 count 个未加载详情的视频。
-     * 支持最大 3 个并发线程，每个线程拉取队列中的下一个任务，并在任务间有 delayMs 间隔以防 rate limit。
+     * 后台串行视频预采集：从 currentIndex 起，逐个预加载接下来 count 个未加载详情的视频。
+     * 单并发并在失败时触发短暂退避，降低 Cloudflare 限流与误报概率。
      */
-    public async startPrefetching(currentIndex: number, count: number = 5, delayMs: number = 800) {
+    public async startPrefetching(currentIndex: number, count: number = 3, delayMs: number = 1200) {
+        if (Date.now() < this.prefetchBackoffUntil) return;
         const abortId = ++this.prefetchAbortId;
         const pool = this.getDataPool();
 
@@ -403,33 +416,23 @@ export class PoolManager {
 
         if (itemsToPrefetch.length === 0) return;
 
-        let queueIndex = 0;
-
-        const worker = async () => {
-            while (queueIndex < itemsToPrefetch.length && abortId === this.prefetchAbortId) {
-                // 原子地获取下一个任务索引
-                const currentIdx = queueIndex++;
-                if (currentIdx >= itemsToPrefetch.length) break;
-
-                const item = itemsToPrefetch[currentIdx];
-                try {
-                    await this.loadDetails(item);
-                } catch { /* logged inside loadDetails */ }
-
-                // 线程内请求间隔
-                if (queueIndex < itemsToPrefetch.length && abortId === this.prefetchAbortId) {
-                    await new Promise(r => setTimeout(r, delayMs));
+        for (let i = 0; i < itemsToPrefetch.length; i++) {
+            if (abortId !== this.prefetchAbortId) break;
+            const item = itemsToPrefetch[i];
+            try {
+                const loaded = await this.loadDetails(item);
+                if (!loaded?.url) {
+                    this.prefetchBackoffUntil = Date.now() + 5000;
+                    break;
                 }
+            } catch {
+                this.prefetchBackoffUntil = Date.now() + 5000;
+                break;
             }
-        };
 
-        // 限制最大并发数为 3
-        const maxConcurrency = Math.min(3, itemsToPrefetch.length);
-        const workers = [];
-        for (let i = 0; i < maxConcurrency; i++) {
-            workers.push(worker());
+            if (i < itemsToPrefetch.length - 1 && abortId === this.prefetchAbortId) {
+                await new Promise(r => setTimeout(r, delayMs));
+            }
         }
-
-        await Promise.all(workers);
     }
 }

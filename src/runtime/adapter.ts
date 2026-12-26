@@ -13,6 +13,7 @@ export interface HttpRequestOptions {
     body?: string;
     responseType?: 'json' | 'text';
     timeoutMs?: number;
+    preferGm?: boolean;
 }
 
 export interface HttpResponse<T = unknown> {

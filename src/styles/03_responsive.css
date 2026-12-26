@@ -175,13 +175,13 @@
     }
 
     .tm-actions {
-        bottom: 104px;
+        bottom: calc(env(safe-area-inset-bottom) + 120px);
         right: 12px;
         gap: 16px;
     }
 
     .tm-info {
-        bottom: 74px;
+        bottom: calc(env(safe-area-inset-bottom) + 64px);
         left: 14px;
         right: 70px;
         gap: 2px;
@@ -196,7 +196,24 @@
     }
 
     .tm-volume-wrap {
+        display: flex;
+        right: 12px;
+        bottom: calc(env(safe-area-inset-bottom) + 60px);
+        gap: 0;
+    }
+
+    .tm-vol-slider-wrap {
         display: none;
+    }
+
+    .tm-vol-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .tm-vol-btn svg {
+        width: 22px;
+        height: 22px;
     }
 
     .tm-progress-wrap {

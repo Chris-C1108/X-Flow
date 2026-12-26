@@ -173,7 +173,7 @@ const _htmlContent = [
         "frame-src 'none'; " +
         `connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://raw.githubusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; ` +
         `img-src 'self' ${window.location.origin} https: data: blob:; ` +
-        `media-src 'self' ${window.location.origin} https://video.twimg.com blob:; ` +
+        `media-src 'self' ${window.location.origin} https: blob:; ` +
         `style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; ` +
         "font-src 'self' https://fonts.gstatic.com; " +
         "object-src 'none'; " +
@@ -455,7 +455,7 @@ const _verifyAndRecover = () => {
             "frame-src 'none'; " +
             `connect-src 'self' ${window.location.origin} https://video.twimg.com https://pbs.twimg.com https://x.com https://twitter.com https://raw.githubusercontent.com https://fonts.googleapis.com https://fonts.gstatic.com; ` +
             `img-src 'self' ${window.location.origin} https: data: blob:; ` +
-            `media-src 'self' ${window.location.origin} https://video.twimg.com blob:; ` +
+            `media-src 'self' ${window.location.origin} https: blob:; ` +
             `style-src 'self' 'unsafe-inline' ${window.location.origin} https://fonts.googleapis.com; ` +
             "font-src 'self' https://fonts.gstatic.com; " +
             `object-src 'none'; base-uri 'self' ${window.location.origin};`;

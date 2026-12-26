@@ -25,7 +25,8 @@ export class VirtualList {
                 <video class="tm-video" playsinline webkit-playsinline preload="metadata"></video>
                 <div class="tm-error-overlay hidden">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
-                    <span>${escapeHtml(t('videoDeleted'))}</span>
+                    <span class="tm-error-msg">${escapeHtml(t('videoDeleted'))}</span>
+                    <span class="tm-error-retry-hint">${escapeHtml(t('retry'))}</span>
                 </div>
             `;
             this.container.appendChild(node);
@@ -39,8 +40,10 @@ export class VirtualList {
 
     public retranslateUI(): void {
         this.nodes.forEach(node => {
-            const span = node.querySelector('.tm-error-overlay span');
-            if (span) span.textContent = t('videoDeleted');
+            const msgSpan = node.querySelector('.tm-error-msg');
+            if (msgSpan) msgSpan.textContent = t('videoDeleted');
+            const retrySpan = node.querySelector('.tm-error-retry-hint');
+            if (retrySpan) retrySpan.textContent = t('retry');
         });
     }
 

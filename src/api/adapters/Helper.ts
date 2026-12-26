@@ -1,3 +1,5 @@
+import type { HttpResponse } from '../../runtime/adapter';
+
 export function parseDuration(str: string | null | undefined): number {
     if (!str) return 0;
     const cleaned = str.trim();
@@ -129,4 +131,79 @@ export function resolveUrlFromCanonicalId(canonicalId: string): string {
         return `https://video.twimg.com/${canonicalId}`;
     }
     return '';
+}
+
+export function isCloudflareChallengeResponse(text: string, finalUrl?: string): boolean {
+    const urlStr = String(finalUrl || '');
+    if (urlStr && (urlStr.includes('/cdn-cgi/') || urlStr.includes('__cf_chl'))) {
+        return true;
+    }
+    const body = String(text || '');
+    if (!body) return false;
+    return (
+        body.includes('<title>Just a moment...</title>') ||
+        body.includes('<title>请稍候...</title>') ||
+        body.includes('Attention Required! | Cloudflare') ||
+        body.includes('/cdn-cgi/challenge-platform/') ||
+        body.includes('_cf_chl_opt')
+    );
+}
+
+export function isDirectMediaUrl(url: string | null | undefined): boolean {
+    const cleaned = String(url || '').trim();
+    if (!cleaned || (!cleaned.startsWith('https://') && !cleaned.startsWith('http://'))) {
+        return false;
+    }
+    if (cleaned.includes('/cdn-cgi/') || cleaned.includes('__cf_chl')) {
+        return false;
+    }
+    return cleaned.includes('video.twimg.com') || /\.(?:mp4|m3u8|webm)(?:[?#]|$)/i.test(cleaned);
+}
+
+export function isRetryableHttpStatus(status: number): boolean {
+    return (
+        status === 408 ||
+        status === 429 ||
+        status === 500 ||
+        status === 502 ||
+        status === 503 ||
+        status === 504 ||
+        (status >= 520 && status <= 524)
+    );
+}
+
+export async function requestWithRetry<T>(
+    requestFn: () => Promise<HttpResponse<T>>,
+    opts?: {
+        maxRetries?: number;
+        baseDelayMs?: number;
+        shouldRetryResponse?: (res: HttpResponse<T>) => boolean;
+    }
+): Promise<HttpResponse<T>> {
+    const maxRetries = opts?.maxRetries ?? 2;
+    const baseDelayMs = opts?.baseDelayMs ?? 450;
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+            const res = await requestFn();
+            const shouldRetry =
+                isRetryableHttpStatus(res.status) ||
+                Boolean(opts?.shouldRetryResponse?.(res));
+            if (shouldRetry && attempt < maxRetries) {
+                await new Promise((r) => setTimeout(r, baseDelayMs * (attempt + 1)));
+                continue;
+            }
+            return res;
+        } catch (err) {
+            lastError = err;
+            if (attempt < maxRetries) {
+                await new Promise((r) => setTimeout(r, baseDelayMs * (attempt + 1)));
+                continue;
+            }
+            throw err;
+        }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error('Request failed after retries');
 }

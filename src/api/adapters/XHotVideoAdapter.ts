@@ -1,7 +1,13 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup, AdapterCapabilities } from './SiteAdapter';
-import { parseDuration, parseViews, normalizeVideoUrl } from './Helper';
+import {
+    parseDuration,
+    parseViews,
+    normalizeVideoUrl,
+    isCloudflareChallengeResponse,
+    requestWithRetry
+} from './Helper';
 
 export class XHotVideoAdapter implements SiteAdapter {
     id = 'xhotvideo';
@@ -203,14 +209,20 @@ export class XHotVideoAdapter implements SiteAdapter {
         const origin = window.location.origin;
         const url = `${origin}/video/${postId}`;
 
-        const res = await runtime.http.request<string>({
-            method: 'GET',
-            url: url,
-            headers: { Accept: 'text/html' },
-            responseType: 'text',
-            timeoutMs: 8000,
-        });
+        const res = await requestWithRetry(
+            () => runtime.http.request<string>({
+                method: 'GET',
+                url: url,
+                headers: { Accept: 'text/html' },
+                responseType: 'text',
+                timeoutMs: 8000,
+            }),
+            { maxRetries: 2, baseDelayMs: 450 }
+        );
 
+        if (isCloudflareChallengeResponse(res.text, res.finalUrl)) {
+            throw new Error(`Detail HTML blocked by Cloudflare challenge for ${postId}`);
+        }
         if (res.status >= 200 && res.status < 300) {
             try {
                 const doc = new DOMParser().parseFromString(res.text, 'text/html');
@@ -225,10 +237,39 @@ export class XHotVideoAdapter implements SiteAdapter {
     }
 
     parseDetailHtml(html: string): { title?: string; tweetAccount?: string; videoPath?: string; tags?: string[] } {
+        if (!html || isCloudflareChallengeResponse(html)) {
+            return {};
+        }
+
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        const playerSource = doc.querySelector('video#mainPlayer source') || doc.querySelector('video#mainPlayer');
-        const downloadAction = doc.querySelector('a.download-action');
-        const videoPath = normalizeVideoUrl(playerSource?.getAttribute('src') || downloadAction?.getAttribute('href') || '');
+        const isBlocked = (u: string) => !u || u.includes('/cdn-cgi/') || u.includes('__cf_chl');
+        const candidates = [
+            doc.querySelector('video#mainPlayer source')?.getAttribute('src'),
+            doc.querySelector('video#mainPlayer')?.getAttribute('src'),
+            doc.querySelector('a.download-action')?.getAttribute('href'),
+            doc.querySelector('video source[src]')?.getAttribute('src'),
+            doc.querySelector('video[src]')?.getAttribute('src'),
+        ];
+
+        let rawVideoPath = '';
+        for (const c of candidates) {
+            const cleaned = (c || '').trim();
+            if (cleaned && !isBlocked(cleaned)) {
+                rawVideoPath = cleaned;
+                break;
+            }
+        }
+        if (!rawVideoPath) {
+            const twimgMatch = html.match(/https?:(?:\\\/|\/){2}video\.twimg\.com(?:\\\/|\/)(?:[^\s"'<>\\]|\\\/|\\u0026)+\.mp4(?:\?(?:[^\s"'<>\\]|\\u0026)*)?/i);
+            if (twimgMatch) {
+                const unescaped = twimgMatch[0]
+                    .replace(/\\\//g, '/')
+                    .replace(/\\u0026/gi, '&')
+                    .replace(/&amp;/gi, '&');
+                if (!isBlocked(unescaped)) rawVideoPath = unescaped;
+            }
+        }
+        const videoPath = normalizeVideoUrl(rawVideoPath);
         
         const titleEl = doc.querySelector('h1') || doc.querySelector('.card-title');
         const title = titleEl?.textContent?.trim() || '';

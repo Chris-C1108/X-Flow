@@ -424,7 +424,8 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: background 0.2s var(--ease-out), transform 0.15s var(--ease-out);
+    touch-action: manipulation;
+    transition: background 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), transform 0.15s var(--ease-out);
     box-shadow: var(--shadow-sm);
 }
 
@@ -437,6 +438,20 @@
 
 .tm-vol-btn:active {
     transform: scale(0.96);
+}
+
+.tm-vol-btn.is-muted {
+    background: rgba(255, 44, 85, 0.24);
+    border-color: rgba(255, 44, 85, 0.78);
+    color: var(--primary-red);
+    box-shadow: 0 0 14px rgba(255, 44, 85, 0.35), var(--shadow-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .tm-vol-btn.is-muted:hover {
+        background: rgba(255, 44, 85, 0.34);
+        border-color: var(--primary-red);
+    }
 }
 
 .tm-vol-slider-wrap {
@@ -950,6 +965,17 @@
     letter-spacing: 0.5px;
 }
 
+.tm-error-overlay .tm-error-retry-hint {
+    margin-top: 4px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
 .tm-error-overlay.hidden {
     display: none;
 }
@@ -964,6 +990,16 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.28s var(--ease-out);
+}
+
+#tm-tiktok-modal.tm-idle .tm-volume-wrap.is-muted {
+    opacity: 0.92;
+    pointer-events: auto;
+}
+
+#tm-tiktok-modal.tm-idle .tm-volume-wrap.is-muted .tm-vol-slider-wrap {
+    opacity: 0;
+    pointer-events: none;
 }
 
 #tm-tiktok-modal.tm-idle .tm-progress-wrap {

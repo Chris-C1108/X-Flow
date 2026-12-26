@@ -1,7 +1,12 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
-import { normalizeVideoUrl, parseTwitterHandleFromUrl } from './Helper';
+import {
+    normalizeVideoUrl,
+    parseTwitterHandleFromUrl,
+    isCloudflareChallengeResponse,
+    requestWithRetry
+} from './Helper';
 
 export class MonsnodeAdapter implements SiteAdapter {
     id = 'monsnode';
@@ -127,14 +132,20 @@ export class MonsnodeAdapter implements SiteAdapter {
         const origin = window.location.origin;
         const url = `${origin}/twjn.php?v=${postId}`;
 
-        const res = await runtime.http.request<string>({
-            method: 'GET',
-            url: url,
-            headers: { Accept: 'text/html' },
-            responseType: 'text',
-            timeoutMs: 8000,
-        });
+        const res = await requestWithRetry(
+            () => runtime.http.request<string>({
+                method: 'GET',
+                url: url,
+                headers: { Accept: 'text/html' },
+                responseType: 'text',
+                timeoutMs: 8000,
+            }),
+            { maxRetries: 2, baseDelayMs: 450 }
+        );
 
+        if (isCloudflareChallengeResponse(res.text, res.finalUrl)) {
+            throw new Error('Monsnode redirect blocked by Cloudflare challenge');
+        }
         if (res.status >= 200 && res.status < 300) {
             return res.text;
         }
@@ -147,6 +158,10 @@ export class MonsnodeAdapter implements SiteAdapter {
         videoPath?: string;
         originalUrl?: string;
     } {
+        if (!html || isCloudflareChallengeResponse(html)) {
+            return {};
+        }
+
         let videoUrl = '';
         let tweetUrl = '';
 
@@ -156,7 +171,9 @@ export class MonsnodeAdapter implements SiteAdapter {
         while ((match = atobRe.exec(html)) !== null) {
             try {
                 const decoded = atob(match[1]).trim();
-                if (decoded && !decoded.includes('/cdn-cgi/content')) decodedUrls.push(decoded);
+                if (decoded && !decoded.includes('/cdn-cgi/content') && !decoded.includes('__cf_chl')) {
+                    decodedUrls.push(decoded);
+                }
             } catch {
                 // Ignore malformed base64
             }
@@ -182,7 +199,7 @@ export class MonsnodeAdapter implements SiteAdapter {
                 if (!videoUrl) {
                     const directEl = doc.querySelector('video source[src], video[src], a#main_link[href]');
                     const rawHref = directEl?.getAttribute('src') || directEl?.getAttribute('href') || '';
-                    if (rawHref && !rawHref.includes('/cdn-cgi/content')) {
+                    if (rawHref && !rawHref.includes('/cdn-cgi/content') && !rawHref.includes('__cf_chl')) {
                         videoUrl = normalizeVideoUrl(rawHref.startsWith('http') ? rawHref : `${origin}${rawHref}`);
                     }
                 }
@@ -201,19 +218,19 @@ export class MonsnodeAdapter implements SiteAdapter {
         return {
             title: '',
             tweetAccount: handle !== 'unknown' ? handle : undefined,
-            videoPath: videoUrl || html,
+            videoPath: videoUrl,
             originalUrl: tweetUrl || undefined
         };
     }
 
     async resolveVideoUrl(videoPath: string): Promise<string> {
-        if (!videoPath || videoPath.includes('/cdn-cgi/content')) return '';
+        if (!videoPath || videoPath.includes('/cdn-cgi/content') || videoPath.includes('__cf_chl')) return '';
         if (videoPath.startsWith('http://') || videoPath.startsWith('https://')) {
             return normalizeVideoUrl(videoPath);
         }
 
         const parsed = this.parseDetailHtml(videoPath);
-        if (parsed.videoPath && parsed.videoPath !== videoPath && !parsed.videoPath.includes('/cdn-cgi/content')) {
+        if (parsed.videoPath && parsed.videoPath !== videoPath && !parsed.videoPath.includes('/cdn-cgi/content') && !parsed.videoPath.includes('__cf_chl')) {
             return normalizeVideoUrl(parsed.videoPath);
         }
         return '';

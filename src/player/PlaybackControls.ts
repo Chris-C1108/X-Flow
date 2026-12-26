@@ -33,6 +33,8 @@ export class PlaybackControls {
     private lastTapX: number = 0;
     private doubleTapTimer: ReturnType<typeof setTimeout> | null = null;
     private highlightMarkers: HTMLElement[] = [];
+    private volWrapEl: HTMLElement | null = null;
+    private volBtnEl: HTMLButtonElement | null = null;
     private volFillEl: HTMLElement | null = null;
     private volIconEl: SVGElement | null = null;
     private eventsBound: boolean = false;
@@ -71,6 +73,9 @@ export class PlaybackControls {
     }
 
     public setMuted(muted: boolean, persist: boolean = true): void {
+        if (!muted && this.volume <= 0) {
+            this.volume = 0.7;
+        }
         this.isMuted = muted;
         const video = this.host.getCurrentVideo();
         if (video) {
@@ -436,19 +441,26 @@ export class PlaybackControls {
     }
 
     private bindVolumeControls(): void {
-        const volBtn = this.host.uiLayer.querySelector('#tm-vol-btn');
+        this.volWrapEl = this.host.uiLayer.querySelector('#tm-volume-wrap') as HTMLElement | null;
+        this.volBtnEl = this.host.uiLayer.querySelector('#tm-vol-btn') as HTMLButtonElement | null;
         const volSliderWrap = this.host.uiLayer.querySelector('.tm-vol-slider-wrap');
         this.volFillEl = this.host.uiLayer.querySelector('#tm-vol-fill') as HTMLElement | null;
         this.volIconEl = this.host.uiLayer.querySelector('#tm-vol-icon') as SVGElement | null;
 
         const applyVolume = () => {
             this.setMuted(this.isMuted, true);
-            this.host.onAudioStateChange?.(this.isMuted || this.volume === 0 ? 'mute' : 'unmute');
+            this.host.onAudioStateChange?.(this.isMuted || this.volume <= 0 ? 'mute' : 'unmute');
         };
 
-        volBtn?.addEventListener('click', (e) => {
+        this.volBtnEl?.addEventListener('click', (e) => {
             e.stopPropagation();
-            this.isMuted = !this.isMuted;
+            const currentlyMuted = this.isMuted || this.volume <= 0;
+            if (currentlyMuted) {
+                if (this.volume <= 0) this.volume = 0.7;
+                this.isMuted = false;
+            } else {
+                this.isMuted = true;
+            }
             applyVolume();
         });
 
@@ -456,7 +468,7 @@ export class PlaybackControls {
             if (!volSliderWrap) return;
             const rect = (volSliderWrap as HTMLElement).getBoundingClientRect();
             this.volume = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-            this.isMuted = false;
+            this.isMuted = this.volume <= 0;
             applyVolume();
         };
 
@@ -486,8 +498,12 @@ export class PlaybackControls {
     }
 
     private updateVolIcon(): void {
+        const effectivelyMuted = this.isMuted || this.volume <= 0;
+        this.volBtnEl?.classList.toggle('is-muted', effectivelyMuted);
+        this.volWrapEl?.classList.toggle('is-muted', effectivelyMuted);
+        this.volBtnEl?.setAttribute('aria-pressed', effectivelyMuted ? 'true' : 'false');
         if (!this.volIconEl) return;
-        if (this.isMuted || this.volume === 0) {
+        if (effectivelyMuted) {
             this.volIconEl.innerHTML = '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>';
         } else if (this.volume < 0.5) {
             this.volIconEl.innerHTML = '<path d="M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z"/>';

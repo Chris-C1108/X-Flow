@@ -1,7 +1,7 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup, AdapterCapabilities } from './SiteAdapter';
-import { normalizeVideoUrl, getCanonicalVideoId } from './Helper';
+import { normalizeVideoUrl, getCanonicalVideoId, requestWithRetry } from './Helper';
 
 interface UraakaVideoEntry {
     tweet_id?: string;
@@ -218,13 +218,16 @@ export class UraakaTimesAdapter implements SiteAdapter {
         const runtime = getRuntimeAdapter();
         const origin = window.location.origin;
 
-        const res = await runtime.http.request<string>({
-            method: 'GET',
-            url: `${origin}/api/tweets/${encodeURIComponent(postId)}`,
-            headers: { Accept: 'application/json' },
-            responseType: 'text',
-            timeoutMs: 8000,
-        });
+        const res = await requestWithRetry(
+            () => runtime.http.request<string>({
+                method: 'GET',
+                url: `${origin}/api/tweets/${encodeURIComponent(postId)}`,
+                headers: { Accept: 'application/json' },
+                responseType: 'text',
+                timeoutMs: 8000,
+            }),
+            { maxRetries: 2, baseDelayMs: 450 }
+        );
 
         if (res.status >= 200 && res.status < 300) {
             return res.text;
@@ -244,15 +247,18 @@ export class UraakaTimesAdapter implements SiteAdapter {
         try {
             const data = JSON.parse(html) as UraakaTweet;
             const videos = Array.isArray(data?.video) ? data.video : [];
+            const isSafeLink = (u: string | null | undefined): u is string =>
+                typeof u === 'string' && !u.includes('/cdn-cgi/') && !u.includes('__cf_chl');
+
             const vid =
                 videos.find(
-                    (v) => !v.is_myfans_sample && typeof v.video_link === 'string' && v.video_link.includes('video.twimg.com')
+                    (v) => !v.is_myfans_sample && isSafeLink(v.video_link) && v.video_link.includes('video.twimg.com')
                 ) ||
-                videos.find((v) => !v.is_myfans_sample && typeof v.video_link === 'string' && v.video_link.includes('.mp4')) ||
-                videos.find((v) => typeof v.video_link === 'string' && v.video_link.includes('.mp4'));
+                videos.find((v) => !v.is_myfans_sample && isSafeLink(v.video_link) && v.video_link.includes('.mp4')) ||
+                videos.find((v) => isSafeLink(v.video_link) && v.video_link.includes('.mp4'));
 
             const twSrc = data.twitter_source;
-            const rawVideoLink = vid?.video_link || twSrc?.video_link || '';
+            const rawVideoLink = vid?.video_link || (isSafeLink(twSrc?.video_link) ? twSrc.video_link : '') || '';
             const videoPath = normalizeVideoUrl(rawVideoLink);
             const rawDuration = vid?.duration || twSrc?.duration;
             const duration = rawDuration ? Math.round(Number(rawDuration)) : undefined;

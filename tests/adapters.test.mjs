@@ -618,17 +618,20 @@ function createTestEnv(origin, handler) {
     assert.equal(await adapter.resolveVideoUrl(parsed.videoPath), parsed.videoPath);
 
     // Cloudflare-blocked HEAD fallback must still yield playable same-origin stream & clear 'loading'
-    createTestEnv('https://twivideo.net', async () => ({ status: 403, text: 'Just a moment...', data: '' }));
+    const blockedEnv = createTestEnv('https://twivideo.net', async () => ({ status: 403, text: 'Just a moment...', data: '' }));
     const blockedDetail = await adapter.fetchDetailHtml('4478293');
+    assert.equal(blockedEnv.requests.every((r) => r.method === 'HEAD' && r.preferGm === true), true, 'twivideo HEAD probes must set preferGm: true');
     const blockedParsed = adapter.parseDetailHtml(blockedDetail);
     assert.equal(blockedParsed.videoPath, 'https://twivideo.net/api/video.php?id=4478293');
     assert.equal(blockedParsed.originalUrl, 'https://twivideo.net/api/link.php?id=4478293');
     assert.equal(blockedParsed.tweetAccount, 'unknown');
     assert.equal(blockedParsed.title, 'TwiVideo #4478293');
+    const headsBeforeResolve = blockedEnv.requests.length;
     assert.equal(
         await adapter.resolveVideoUrl('https://twivideo.net/api/video.php?id=4478293'),
         'https://twivideo.net/api/video.php?id=4478293'
     );
+    assert.equal(blockedEnv.requests.length, headsBeforeResolve, 'resolveVideoUrl must skip duplicate HEAD immediately after fallback');
 }
 
 // ── 4. UraakaTimesAdapter tests ──────────────────────────────────────────
@@ -828,6 +831,27 @@ function createTestEnv(origin, handler) {
     assert.equal(parsedTwSrc.tweetAccount, 'kotomeguchan');
     assert.equal(parsedTwSrc.originalUrl, 'https://x.com/kotomeguchan/status/2131723162933223483');
     assert.equal(parsedTwSrc.duration, 45);
+
+    // Retry on 503 and reject CF challenge/honeypot video links
+    let uraakaDetailAttempts = 0;
+    createTestEnv('https://uraaka-times.com', async () => {
+        uraakaDetailAttempts++;
+        if (uraakaDetailAttempts === 1) return { status: 503, text: 'Unavailable', data: null };
+        return {
+            status: 200,
+            text: JSON.stringify({
+                tweet_id: 'retry-ura',
+                video: [
+                    { video_link: 'https://uraaka-times.com/cdn-cgi/content?id=trap' },
+                    { video_link: 'https://video.twimg.com/amplify_video/888/vid/720x1280/safe.mp4' },
+                ],
+            }),
+            data: null,
+        };
+    });
+    const uraRetryText = await adapter.fetchDetailHtml('retry-ura');
+    assert.equal(uraakaDetailAttempts, 2, 'UraakaTimes fetchDetailHtml must retry transient 503');
+    assert.equal(adapter.parseDetailHtml(uraRetryText).videoPath, 'https://video.twimg.com/amplify_video/888/vid/720x1280/safe.mp4');
 }
 
 // ── 5. XiaoHuangNiaoAdapter tests ────────────────────────────────────────
@@ -1096,6 +1120,18 @@ function createTestEnv(origin, handler) {
     assert.equal(parsed.videoPath.includes('video.twimg.com'), true);
     assert.equal(await adapter.resolveVideoUrl(parsed.videoPath), parsed.videoPath);
     assert.equal(await adapter.resolveVideoUrl('https://monsnode.com/cdn-cgi/content?id=honeypot'), '');
+    assert.equal(adapter.parseDetailHtml('<div>empty</div>').videoPath, '', 'Monsnode must never leak raw HTML as videoPath');
+    assert.deepEqual(adapter.parseDetailHtml('<title>Just a moment...</title><script>var _cf_chl_opt={};</script>'), {});
+
+    let monsAttempts = 0;
+    createTestEnv('https://monsnode.com', async () => {
+        monsAttempts++;
+        if (monsAttempts === 1) return { status: 503, text: 'busy', data: '' };
+        return { status: 200, text: html, data: '' };
+    });
+    const monsHtml = await adapter.fetchDetailHtml('101');
+    assert.equal(monsAttempts, 2, 'Monsnode fetchDetailHtml must retry transient 503');
+    assert.equal(adapter.parseDetailHtml(monsHtml).videoPath?.includes('video.twimg.com'), true);
 }
 
 // ── 10. XHotVideoAdapter tests ───────────────────────────────────────────
@@ -1161,6 +1197,21 @@ function createTestEnv(origin, handler) {
     assert.equal(requests.length, reqCountBeforeSimilar, 'similarVideos must hit populated detail cache without extra request');
     assert.equal(sim.length, 1);
     assert.equal(sim[0].id, 'rel001');
+    assert.deepEqual(adapter.parseDetailHtml('<title>Just a moment...</title><script>var _cf_chl_opt={};</script>'), {});
+    assert.equal(
+        adapter.parseDetailHtml('<script>const src="https:\\/\\/video.twimg.com\\/amplify_video\\/42\\/vid\\/720x1280\\/raw.mp4?tag=12\\u0026a=1";</script>').videoPath,
+        'https://video.twimg.com/amplify_video/42/vid/720x1280/raw.mp4?tag=12&a=1'
+    );
+
+    let xhotAttempts = 0;
+    createTestEnv('https://xhotvideo.com', async () => {
+        xhotAttempts++;
+        if (xhotAttempts === 1) return { status: 429, text: 'rate limited', data: '' };
+        return { status: 200, text: '<h1>Recovered</h1><video><source src="https://video.twimg.com/ok.mp4"></video>', data: '' };
+    });
+    const xhotRetryHtml = await adapter.fetchDetailHtml('retry-xhot');
+    assert.equal(xhotAttempts, 2, 'XHotVideo fetchDetailHtml must retry transient 429');
+    assert.equal(adapter.parseDetailHtml(xhotRetryHtml).videoPath, 'https://video.twimg.com/ok.mp4');
 }
 
 // ── 11. PektinoAdapter & TwiHubAdapter tests ─────────────────────────────
@@ -1222,6 +1273,132 @@ function createTestEnv(origin, handler) {
     assert.equal(twihub.matches('twihub.net'), true);
     assert.equal(twihub.matches('twihub.link'), true);
     assert.equal(twihub.matches('www.twihub.link'), true);
+
+    // TwiHub list normalization, retry, fallback parsers, mirror rewrite & resolveVideoUrl hardening
+    let twihubDetailAttempts = 0;
+    const twihubEnv = createTestEnv('https://twihub.link', async (opts) => {
+        if (opts.url.includes('/api/v1/posts')) {
+            return {
+                status: 200,
+                text: '',
+                data: {
+                    posts: [
+                        {
+                            postId: '1001',
+                            thumbnailUrl: '//pbs.twimg.com/thumb1.jpg',
+                            likesCount: 42,
+                            viewsCount: 900,
+                            firstVideoDuration: 12,
+                        },
+                        {
+                            postId: '1002',
+                            thumbnailUrl: 'https://pbs.twimg.com/thumb2.jpg',
+                            videoUrl: 'https://video.twimg.com/direct.mp4',
+                        },
+                    ],
+                    nextCursor: 'next',
+                    hasMore: true,
+                },
+            };
+        }
+        if (opts.url.endsWith('/posts/1001')) {
+            twihubDetailAttempts++;
+            if (twihubDetailAttempts === 1) {
+                return { status: 503, text: 'Service Unavailable', data: '' };
+            }
+            return {
+                status: 200,
+                text: `
+                    <a id="video-link" href="/r/v/abc123">Watch</a>
+                    <div id="author-handle"><span>@hub_author</span></div>
+                    <div class="mt-4"><p class="text-gray-200">Hub Title</p></div>
+                    <a href="https://x.com/hub_author/status/1001">X</a>
+                `,
+                data: '',
+            };
+        }
+        if (opts.url.endsWith('/posts/cf-blocked')) {
+            return {
+                status: 200,
+                text: '<title>Just a moment...</title><script>var _cf_chl_opt={};</script>',
+                data: '',
+            };
+        }
+        if (opts.method === 'HEAD' && opts.url === 'https://twihub.link/r/v/abc123') {
+            return {
+                status: 200,
+                text: '',
+                data: '',
+                finalUrl: 'https://video.twimg.com/amplify_video/1001/vid/720x1280/clip.mp4',
+            };
+        }
+        if (opts.method === 'HEAD' && opts.url === 'https://twihub.link/r/v/poisoned') {
+            return {
+                status: 200,
+                text: '',
+                data: '',
+                finalUrl: 'https://twihub.link/?__cf_chl_rt_tk=trap',
+            };
+        }
+        throw new Error(`Unexpected twihub URL: ${opts.method} ${opts.url}`);
+    });
+
+    const hubList = await twihub.fetchList({ range: '1d' }, false);
+    assert.equal(hubList.posts[0].thumbnail, 'https://pbs.twimg.com/thumb1.jpg');
+    assert.equal(hubList.posts[0].isDetailsLoaded, false);
+    assert.equal(hubList.posts[1].url, 'https://video.twimg.com/direct.mp4');
+    assert.equal(hubList.posts[1].isDetailsLoaded, true);
+
+    const hubHtml = await twihub.fetchDetailHtml('1001');
+    assert.equal(twihubDetailAttempts, 2, 'TwiHub fetchDetailHtml must retry transient 503');
+    const hubParsed = twihub.parseDetailHtml(hubHtml);
+    assert.equal(hubParsed.videoPath, 'https://twihub.link/r/v/abc123');
+    assert.equal(hubParsed.tweetAccount, 'hub_author');
+    assert.equal(hubParsed.title, 'Hub Title');
+    assert.equal(hubParsed.originalUrl, 'https://x.com/hub_author/status/1001');
+
+    await assert.rejects(() => twihub.fetchDetailHtml('cf-blocked'), /Cloudflare challenge/);
+    assert.deepEqual(
+        twihub.parseDetailHtml('<title>Just a moment...</title><script>var _cf_chl_opt={};</script>'),
+        { title: '', tweetAccount: '', videoPath: '' }
+    );
+
+    // Fallback parsers & mirror origin rewrite
+    assert.equal(
+        twihub.parseDetailHtml('<a href="https://twihub.net/r/v/mir1">Mirror</a>').videoPath,
+        'https://twihub.link/r/v/mir1'
+    );
+    assert.equal(
+        twihub.parseDetailHtml('<video><source src="https://video.twimg.com/src.mp4" /></video>').videoPath,
+        'https://video.twimg.com/src.mp4'
+    );
+    assert.equal(
+        twihub.parseDetailHtml('<a href="https://twihub.link/cdn-cgi/content?id=trap"></a><script>var u="https:\\/\\/video.twimg.com\\/amplify_video\\/77\\/vid\\/720x1280\\/raw.mp4?tag=12\\u0026x=1";</script>').videoPath,
+        'https://video.twimg.com/amplify_video/77/vid/720x1280/raw.mp4?tag=12&x=1'
+    );
+
+    // Direct media URL skips HTTP HEAD; /r/v/ probes with preferGm: true and rejects poisoned CF finalUrl
+    const reqsBeforeDirect = twihubEnv.requests.length;
+    assert.equal(
+        await twihub.resolveVideoUrl('https://video.twimg.com/amplify_video/1001/vid/720x1280/fast.mp4'),
+        'https://video.twimg.com/amplify_video/1001/vid/720x1280/fast.mp4'
+    );
+    assert.equal(twihubEnv.requests.length, reqsBeforeDirect, 'direct media URL must bypass HEAD request');
+
+    assert.equal(
+        await twihub.resolveVideoUrl('/r/v/abc123'),
+        'https://video.twimg.com/amplify_video/1001/vid/720x1280/clip.mp4'
+    );
+    const headReq = twihubEnv.requests[twihubEnv.requests.length - 1];
+    assert.equal(headReq.method, 'HEAD');
+    assert.equal(headReq.preferGm, true);
+
+    assert.equal(
+        await twihub.resolveVideoUrl('/r/v/poisoned'),
+        'https://twihub.link/r/v/poisoned',
+        'poisoned __cf_chl finalUrl must fall back to clean same-origin /r/v/ URL'
+    );
+    assert.equal(await twihub.resolveVideoUrl('https://twihub.link/cdn-cgi/content?id=trap'), '');
 }
 
 // ── 12. PoolManager integration tests (extra params & loadDetails) ───────
@@ -1319,6 +1496,34 @@ function createTestEnv(origin, handler) {
     assert.equal(pendingItem.title, 'Real Title');
     assert.equal(pendingItem.url, 'https://video.twimg.com/ext_tw_video/777/pu/vid/avc1/720x1280/ok.mp4');
     assert.equal(pendingItem.isDetailsLoaded, true);
+    assert.equal(pool2.supportsLazyDetails(), true);
+
+    // force: true re-fetches even when already loaded; sequential prefetch backs off after first failure
+    const prevHits = detailHits;
+    await pool2.loadDetails(pendingItem, { force: true });
+    assert.equal(detailHits, prevHits + 1, 'loadDetails({ force: true }) must re-fetch resolved lazy item');
+
+    let prefetchHits = 0;
+    mod.AdapterManager.instance = undefined;
+    const { runtime: rt3 } = createTestEnv('https://xhotvideo.com', async () => {
+        prefetchHits++;
+        return { status: 200, text: '<div>no video</div>', data: '' };
+    });
+    const pool3 = new mod.PoolManager(rt3);
+    pool3.setCustomDataPool([
+        { id: 'c0', url_cd: 'c0', thumbnail: '', title: '0', tweet_account: 'a', favorite: 0, pv: 0, duration: 0, url: 'https://video.twimg.com/0.mp4', isDetailsLoaded: true },
+        { id: 'c1', url_cd: 'c1', thumbnail: '', title: '1', tweet_account: 'a', favorite: 0, pv: 0, duration: 0, url: '', isDetailsLoaded: false },
+        { id: 'c2', url_cd: 'c2', thumbnail: '', title: '2', tweet_account: 'a', favorite: 0, pv: 0, duration: 0, url: '', isDetailsLoaded: false },
+    ]);
+    await pool3.startPrefetching(0, 2, 10);
+    assert.equal(prefetchHits, 1, 'sequential startPrefetching must abort and back off after first empty resolution');
+    await pool3.startPrefetching(0, 2, 10);
+    assert.equal(prefetchHits, 1, 'active backoff window must suppress immediate follow-up prefetch');
+
+    mod.AdapterManager.instance = undefined;
+    const { runtime: rtDirect } = createTestEnv('https://javtwi.com', async () => ({ status: 200, text: '', data: '' }));
+    const poolDirect = new mod.PoolManager(rtDirect);
+    assert.equal(poolDirect.supportsLazyDetails(), false, 'direct-URL adapter must report supportsLazyDetails() === false');
 }
 
 // ── 13. SiteRegistry, AdapterManager & architectural boundary checks ─────

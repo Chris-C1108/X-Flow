@@ -27,6 +27,8 @@ export class TikTokMode {
     private bookmarks: Set<string>;
     private bookmarksList: BookmarkItem[] = [];
     private preloadTimer: ReturnType<typeof setTimeout> | null = null;
+    private activeRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+    private nodeLoadSeq: number = 0;
     private onCloseCallback: (() => void) | null = null;
     private onLibraryClickCallback: (() => void) | null = null;
     private titleText: HTMLElement;
@@ -148,15 +150,16 @@ export class TikTokMode {
         this.vl.setTransition(false);
         this.vl.updateTransforms(this.currentIndex, 0);
 
+        this.pool.stopPrefetching();
         void this.loadNode(this.currentIndex);
         this.playCurrent();
-        void this.pool.startPrefetching(this.currentIndex, 5, 800);
         this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
         perfMeasure('xf:modal-open-ready', 'xf:modal-open');
     }
 
     public closeModal(): void {
         this.clearPreloadTimer();
+        this.clearRecoveryTimer();
         this.controls.clearTimers();
         this.commentDrawer.close();
         this.authorPanel.close();
@@ -297,6 +300,8 @@ export class TikTokMode {
     private navigate(delta: number): void {
         perfMark('xf:switch-start');
         this.clearPreloadTimer();
+        this.clearRecoveryTimer();
+        this.pool.stopPrefetching();
         const list = this.pool.getDataPool();
         if (!list.length) return;
 
@@ -319,7 +324,6 @@ export class TikTokMode {
         this.vl.updateTransforms(this.currentIndex, 0);
 
         void this.loadNode(this.currentIndex);
-        void this.pool.startPrefetching(this.currentIndex, 5, 800);
         perfMeasure('xf:switch-duration', 'xf:switch-start');
         this.scheduleNeighborLoad(this.currentIndex + delta, this.currentIndex - delta);
 
@@ -331,12 +335,17 @@ export class TikTokMode {
         if (this.preloadTimer) { clearTimeout(this.preloadTimer); this.preloadTimer = null; }
     }
 
+    private clearRecoveryTimer(): void {
+        if (this.activeRecoveryTimer) { clearTimeout(this.activeRecoveryTimer); this.activeRecoveryTimer = null; }
+    }
+
     private scheduleNeighborLoad(firstIdx: number, secondIdx: number): void {
         this.clearPreloadTimer();
         this.preloadTimer = setTimeout(() => {
             if (!this.isOpen) return;
             void this.loadNode(firstIdx);
             void this.loadNode(secondIdx);
+            void this.pool.startPrefetching(this.currentIndex, 3, 1200);
             this.schedulePreload();
         }, 1500);
     }
@@ -352,7 +361,7 @@ export class TikTokMode {
         this.openModal(idx);
     }
 
-    private async loadNode(logicalIndex: number): Promise<void> {
+    private async loadNode(logicalIndex: number, forceReload: boolean = false): Promise<void> {
         const list = this.pool.getDataPool();
         if (logicalIndex < 0 || logicalIndex >= list.length) return;
 
@@ -360,17 +369,32 @@ export class TikTokMode {
         const node = this.vl.getNode(logicalIndex);
         const video = node.querySelector('.tm-video') as HTMLVideoElement;
         const thumb = node.querySelector('.tm-thumb') as HTMLImageElement;
-        const loadPromise = this.pool.loadDetails(item);
+        const errorOverlay = node.querySelector('.tm-error-overlay');
         const idxStr = logicalIndex.toString();
+        const isSameNode = video.getAttribute('data-index') === idxStr;
+        const needsReset =
+            !isSameNode ||
+            forceReload ||
+            Boolean(errorOverlay && !errorOverlay.classList.contains('hidden')) ||
+            Boolean(video.error);
+
+        const loadSeq = needsReset ? ++this.nodeLoadSeq : Number(video.dataset.loadSeq || 0);
+        if (needsReset) {
+            video.dataset.loadSeq = String(loadSeq);
+        }
+
+        const isStale = () =>
+            video.getAttribute('data-index') !== idxStr ||
+            video.dataset.loadSeq !== String(loadSeq);
 
         const showError = () => {
-            if (video.getAttribute('data-index') !== idxStr) return;
+            if (isStale()) return;
             thumb.classList.add('hidden');
             video.style.opacity = '0';
-            node.querySelector('.tm-error-overlay')?.classList.remove('hidden');
+            errorOverlay?.classList.remove('hidden');
         };
 
-        if (video.getAttribute('data-index') !== idxStr) {
+        if (needsReset) {
             video.pause();
             video.removeAttribute('src');
             try { video.load(); } catch {}
@@ -385,36 +409,104 @@ export class TikTokMode {
             node.style.backgroundPosition = 'center';
             thumb.classList.remove('hidden');
             video.style.opacity = '0';
-            node.querySelector('.tm-error-overlay')?.classList.add('hidden');
+            errorOverlay?.classList.add('hidden');
 
             const showVideo = () => {
-                if (video.getAttribute('data-index') !== idxStr) return;
+                if (isStale()) return;
                 thumb.classList.add('hidden');
                 video.style.opacity = '1';
-                node.querySelector('.tm-error-overlay')?.classList.add('hidden');
+                errorOverlay?.classList.add('hidden');
             };
+
+            let recoveryAttempted = false;
             video.oncanplay = showVideo;
             video.onplaying = showVideo;
             video.onloadedmetadata = showVideo;
-            video.onerror = showError;
+            video.onerror = () => {
+                if (isStale()) return;
+                if (logicalIndex !== this.currentIndex) {
+                    thumb.classList.remove('hidden');
+                    video.style.opacity = '0';
+                    errorOverlay?.classList.add('hidden');
+                    return;
+                }
+                if (recoveryAttempted) {
+                    showError();
+                    return;
+                }
+                recoveryAttempted = true;
+
+                const variantAlt = Array.isArray(item.variants)
+                    ? item.variants
+                        .map(v => sanitizeHttpUrl(v.url))
+                        .find(u => Boolean(u) && u !== video.src)
+                    : '';
+                const rawPreview = item.previewUrl || '';
+                const isVideoPreview = Boolean(rawPreview) && !/\.(?:jpe?g|png|webp|gif|avif)(?:$|\?)/i.test(rawPreview);
+                const previewAlt = isVideoPreview ? sanitizeHttpUrl(rawPreview) : '';
+                const altUrl = variantAlt || (previewAlt && previewAlt !== video.src ? previewAlt : '');
+
+                if (altUrl) {
+                    video.src = altUrl;
+                    video.play().catch(() => {});
+                    return;
+                }
+
+                this.clearRecoveryTimer();
+                if (this.pool.supportsLazyDetails()) {
+                    this.activeRecoveryTimer = setTimeout(() => {
+                        this.activeRecoveryTimer = null;
+                        if (!this.isOpen || this.currentIndex !== logicalIndex || isStale()) return;
+                        void this.pool.loadDetails(item, { force: true })
+                            .then((refreshed) => {
+                                if (!this.isOpen || this.currentIndex !== logicalIndex || isStale()) return;
+                                const nextUrl = sanitizeHttpUrl(refreshed.url);
+                                if (!nextUrl) {
+                                    showError();
+                                    return;
+                                }
+                                video.src = nextUrl;
+                                video.load();
+                                video.play().catch(() => {});
+                            })
+                            .catch(() => {
+                                if (!isStale()) showError();
+                            });
+                    }, 500);
+                    return;
+                }
+
+                this.activeRecoveryTimer = setTimeout(() => {
+                    this.activeRecoveryTimer = null;
+                    if (!this.isOpen || this.currentIndex !== logicalIndex || isStale()) return;
+                    video.load();
+                    video.play().catch(() => {});
+                }, 500);
+            };
         }
 
+        const loadPromise = this.pool.loadDetails(item, { force: forceReload });
         let resolvedItem = item;
         try {
             resolvedItem = await loadPromise;
         } catch {
-            showError();
-            if (logicalIndex === this.currentIndex) this.playCurrent();
+            if (isStale()) return;
+            if (logicalIndex === this.currentIndex) {
+                showError();
+                this.playCurrent();
+            }
             return;
         }
-        if (video.getAttribute('data-index') !== idxStr) return;
+        if (isStale()) return;
         const safeVideoUrl = sanitizeHttpUrl(resolvedItem.url);
         if (!safeVideoUrl) {
-            showError();
-            if (logicalIndex === this.currentIndex) this.playCurrent();
+            if (logicalIndex === this.currentIndex) {
+                showError();
+                this.playCurrent();
+            }
             return;
         }
-        if (video.src !== safeVideoUrl) video.src = safeVideoUrl;
+        if (video.src !== safeVideoUrl || forceReload) video.src = safeVideoUrl;
         if (logicalIndex === this.currentIndex) {
             this.playCurrent();
             this.scheduleNeighborLoad(this.currentIndex - 1, this.currentIndex + 1);
@@ -499,7 +591,9 @@ export class TikTokMode {
             else video.addEventListener('loadedmetadata', () => { video.currentTime = startTime; }, { once: true });
         }
 
-        video.play().catch(e => console.log('Autoplay prevented', e));
+        if (video.getAttribute('src')) {
+            video.play().catch(e => console.log('Autoplay prevented', e));
+        }
 
         const authorBtn = this.uiLayer.querySelector<HTMLButtonElement>('#tm-author-btn');
         if (authorBtn) {
@@ -576,6 +670,12 @@ export class TikTokMode {
     }
 
     private togglePlayCurrent(): void {
+        const node = this.vl.getNode(this.currentIndex);
+        const errorOverlay = node.querySelector('.tm-error-overlay');
+        if (errorOverlay && !errorOverlay.classList.contains('hidden')) {
+            void this.loadNode(this.currentIndex, true);
+            return;
+        }
         const video = this.getCurrentVideo();
         if (video.paused) {
             video.play().catch(e => console.log('Play prevented', e));

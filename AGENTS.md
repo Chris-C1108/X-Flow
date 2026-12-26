@@ -129,6 +129,7 @@ X-Flow/
 | 29 | referrerpolicy, video, twimg, 403, buffer | 【TM-ONLY】 NEVER set `referrerpolicy` on `<video>` tag; rely on `<meta referrer>` | [video_tag_referrer_policy.md](.agents/knowledge/video_tag_referrer_policy.md) |
 | 34 | sessionStorage, LRU, CacheManager, XSS, sanitizeHttpUrl, innerHTML | Cache lists in `sessionStorage` LRU (<=20, not GM); sanitize all HTML/URL/CSS sinks | [cache_session_storage_and_xss_sanitization.md](.agents/knowledge/cache_session_storage_and_xss_sanitization.md) |
 | 36 | cdn-cgi/content, honeypot, loading, cover only, twivideo, monsnode | Ignore CF `/cdn-cgi/content` honeypot; `<video>` 302 fallback + clear `loading` + no empty URL lock | [cf_honeypot_and_cover_only_guard.md](.agents/knowledge/cf_honeypot_and_cover_only_guard.md) |
+| 38 | twihub, videoDeleted, 429, 503, preferGm, media-src, mobile mute, is-muted | Retry transient detail fetches, `preferGm` redirect probes + `finalUrl` guard, CSP `media-src https:`, sequential prefetch backoff, mobile 44px red muted button | [twihub_redirect_retry_and_mobile_mute.md](.agents/knowledge/twihub_redirect_retry_and_mobile_mute.md) |
 
 ### 🚀 Deployment & Pages
 | ID | Trigger Keywords | Verdict | Knowledge File |

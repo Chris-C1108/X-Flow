@@ -1,7 +1,14 @@
 import { getRuntimeAdapter } from '../../runtime';
 import { FetchParams } from '../ApiClient';
 import { SiteAdapter, FetchListResult, UnifiedVideoItem, FilterGroup } from './SiteAdapter';
-import { parseTwitterHandleFromUrl, extractText, normalizeVideoUrl, getCanonicalVideoId } from './Helper';
+import {
+    parseTwitterHandleFromUrl,
+    extractText,
+    normalizeVideoUrl,
+    getCanonicalVideoId,
+    isCloudflareChallengeResponse,
+    isDirectMediaUrl
+} from './Helper';
 
 export class TwivideoAdapter implements SiteAdapter {
     id = 'twivideo';
@@ -45,6 +52,7 @@ export class TwivideoAdapter implements SiteAdapter {
     }
 
     private viewTokenPromise: Promise<string> | null = null;
+    private recentFallbackHeads = new Map<string, number>();
 
     private fetchViewToken(forceRefresh = false): Promise<string> {
         if (forceRefresh) {
@@ -261,12 +269,14 @@ export class TwivideoAdapter implements SiteAdapter {
                 url: `${origin}/api/video.php?id=${postId}`,
                 responseType: 'text',
                 timeoutMs: 8000,
+                preferGm: true,
             }).catch(() => null),
             runtime.http.request<string>({
                 method: 'HEAD',
                 url: `${origin}/api/link.php?id=${postId}`,
                 responseType: 'text',
                 timeoutMs: 8000,
+                preferGm: true,
             }).catch(() => null),
         ]);
 
@@ -274,16 +284,18 @@ export class TwivideoAdapter implements SiteAdapter {
         if (
             vRes?.finalUrl &&
             !vRes.finalUrl.includes('/api/video.php') &&
-            (vRes.finalUrl.includes('video.twimg.com') || vRes.finalUrl.includes('.mp4'))
+            !isCloudflareChallengeResponse('', vRes.finalUrl) &&
+            isDirectMediaUrl(vRes.finalUrl)
         ) {
             videoUrl = normalizeVideoUrl(vRes.finalUrl);
         }
 
         let tweetUrl = '';
         if (lRes) {
+            const safeFinal = lRes.finalUrl && !isCloudflareChallengeResponse('', lRes.finalUrl) ? lRes.finalUrl : '';
             const candidate =
-                lRes.finalUrl && /(?:x|twitter)\.com\//i.test(lRes.finalUrl)
-                    ? lRes.finalUrl
+                safeFinal && /(?:x|twitter)\.com\//i.test(safeFinal)
+                    ? safeFinal
                     : (lRes.text || '').trim();
             if (/(?:x|twitter)\.com\//i.test(candidate)) {
                 tweetUrl = candidate;
@@ -293,6 +305,7 @@ export class TwivideoAdapter implements SiteAdapter {
         // Preserve same-origin stream/link fallback when Cloudflare blocks GM_xmlhttpRequest HEAD
         if (!videoUrl) {
             videoUrl = `${origin}/api/video.php?id=${postId}`;
+            this.recentFallbackHeads.set(videoUrl, Date.now());
         }
         if (!tweetUrl) {
             tweetUrl = `${origin}/api/link.php?id=${postId}`;
@@ -342,25 +355,34 @@ export class TwivideoAdapter implements SiteAdapter {
         if (videoPath.includes('/api/video.php')) {
             const runtime = getRuntimeAdapter();
             const origin = window.location.origin;
-            const fullUrl = videoPath.startsWith('http') ? videoPath : `${origin}${videoPath}`;
+            const fullUrl = normalizeVideoUrl(videoPath.startsWith('http') ? videoPath : `${origin}${videoPath}`);
+            const cachedFallbackAt = this.recentFallbackHeads.get(fullUrl);
+            if (cachedFallbackAt !== undefined) {
+                if (Date.now() - cachedFallbackAt < 5000) {
+                    return fullUrl;
+                }
+                this.recentFallbackHeads.delete(fullUrl);
+            }
             try {
                 const res = await runtime.http.request<string>({
                     method: 'HEAD',
                     url: fullUrl,
                     responseType: 'text',
                     timeoutMs: 8000,
+                    preferGm: true,
                 });
                 if (
                     res.finalUrl &&
                     !res.finalUrl.includes('/api/video.php') &&
-                    (res.finalUrl.includes('video.twimg.com') || res.finalUrl.includes('.mp4'))
+                    !isCloudflareChallengeResponse('', res.finalUrl) &&
+                    isDirectMediaUrl(res.finalUrl)
                 ) {
                     return normalizeVideoUrl(res.finalUrl);
                 }
             } catch {
                 // Fall back to direct <video> same-origin 302 playback below
             }
-            return normalizeVideoUrl(fullUrl);
+            return fullUrl;
         }
 
         return normalizeVideoUrl(videoPath);

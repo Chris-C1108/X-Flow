@@ -462,7 +462,7 @@ export class Layout {
             const playerModal = document.getElementById('tm-tiktok-modal');
             const isPlayerOpen = playerModal && (playerModal.classList.contains('active') || playerModal.style.display === 'block');
             if (!isPlayerOpen && !this.bookmarksView.isActive) {
-                void this.pool.startPrefetching(startIndex, 8, 1200);
+                void this.pool.startPrefetching(startIndex, 4, 1500);
             }
         }, 2500);
     }
